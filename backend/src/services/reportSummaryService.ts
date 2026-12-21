@@ -3,6 +3,7 @@ import { getBayUtilization, getProfitOverTime, getRepeatCustomerRate } from "./r
 import { getOverview as getInventoryOverview } from "./inventoryService";
 import { sendWhatsAppText, isWhatsAppLive } from "./whatsappClient";
 import { AppError } from "../utils/AppError";
+import { BUSINESS } from "../config/business";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const pct = (cur: number, prev: number) => (prev > 0 ? Math.round(((cur - prev) / prev) * 1000) / 10 : null);
@@ -218,7 +219,7 @@ export async function buildDailyReportText(now = new Date()) {
   const k = s.kpis;
   const change = (c: number | null) => (c === null ? "" : ` (${c >= 0 ? "▲" : "▼"}${Math.abs(c)}% vs yesterday)`);
   const lines = [
-    `*D & D Auto Spa — daily report ${now.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}*`,
+    `*${BUSINESS.name} — daily report ${now.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}*`,
     "",
     `💰 Revenue: ${money(k.revenue.value)}${change(k.revenue.change)}`,
     `🚗 Jobs completed: ${k.jobs.value} (${k.jobs.daily} daily, ${k.jobs.booking} booked)${change(k.jobs.change)}`,

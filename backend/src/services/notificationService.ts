@@ -3,6 +3,7 @@ import type { BookingStatus, Notification, NotificationChannel, NotificationStat
 import { sendWhatsAppImage, sendWhatsAppText } from "./whatsappClient";
 import { sendEmail } from "./emailClient";
 import { AppError } from "../utils/AppError";
+import { BUSINESS } from "../config/business";
 
 // Publicly-reachable origin for the backend, used to turn a locally-stored
 // upload path ("/uploads/photos/x.jpg") into a URL Meta's servers can
@@ -33,7 +34,7 @@ async function sendNotification(
   // EMAIL/SMS milestone notifications without one stay log-only stubs.
   if (notification.channel === "EMAIL" && to) {
     try {
-      await sendEmail(to, subject || "D & D Auto Spa", notification.message);
+      await sendEmail(to, subject || BUSINESS.name, notification.message);
       await prisma.notification.update({ where: { id: notification.id }, data: { status: "SENT" } });
       return "SENT";
     } catch (err) {

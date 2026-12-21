@@ -5,6 +5,7 @@ import { AppError } from "../utils/AppError";
 import { createAndSendNotification } from "./notificationService";
 import { recordDamageMarkingDecisionJobNotification } from "./jobNotificationService";
 import { recalculateInvoiceIfExists } from "./invoiceService";
+import { BUSINESS } from "../config/business";
 
 /**
  * The practical damage-inspection flow:
@@ -71,7 +72,7 @@ export async function sendToCustomer(inspectionId: string) {
   if (offers.length > 0) {
     lines.push(`${offers.length} optional repair${offers.length === 1 ? " needs" : "s need"} your approval.`);
   }
-  lines.push("", `Review and confirm here: ${url}`, "", "D & D Auto Spa");
+  lines.push("", `Review and confirm here: ${url}`, "", BUSINESS.name);
 
   const notification = await createAndSendNotification({
     customerId: customer.id,

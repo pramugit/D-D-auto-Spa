@@ -6,6 +6,7 @@ import { API_URL, apiErrorMessage } from "../api/client";
 import type { DamageMarking } from "../api/types";
 import { DamageInspectionDiagram } from "../components/DamageInspectionDiagram";
 import { PoweredBy } from "../components/PoweredBy";
+import { BRAND } from "../config/brand";
 
 const money = (v: string | number | null | undefined) =>
   `Rs. ${Number(v ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -302,8 +303,8 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-black text-white">
       <div className="border-b border-neutral-900 px-4 py-3">
         <div className="mx-auto flex max-w-xl items-center gap-2">
-          <img src="/brand/favicon-192.png" alt="" className="h-7 w-7 rounded" />
-          <span className="font-semibold">D &amp; D Auto Spa</span>
+          <img src={BRAND.icon} alt="" className="h-7 w-7 rounded" />
+          <span className="font-semibold">{BRAND.name}</span>
         </div>
       </div>
       <main className="mx-auto max-w-xl px-4 py-6">{children}</main>

@@ -4,6 +4,7 @@ import * as reportsApi from "../api/reports";
 import type { DailyReportSettings, ReportSummary } from "../api/reports";
 import { apiErrorMessage } from "../api/client";
 import { useAuth } from "../hooks/useAuth";
+import { BRAND } from "../config/brand";
 
 // Single-series charts in the brand red on black.
 const RED = "#e5484d";
@@ -135,7 +136,7 @@ export function ReportsPage() {
     if (!data) return;
     const k = data.kpis;
     const lines = [
-      ["D & D Auto Spa report", `${range.from.toLocaleDateString()} – ${new Date(range.to.getTime() - 1).toLocaleDateString()}`],
+      [`${BRAND.name} report`, `${range.from.toLocaleDateString()} – ${new Date(range.to.getTime() - 1).toLocaleDateString()}`],
       [],
       ["Metric", "Value", "Previous period", "Change %"],
       ["Revenue", k.revenue.value, k.revenue.prev, k.revenue.change ?? ""],

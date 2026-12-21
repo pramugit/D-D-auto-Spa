@@ -8,6 +8,7 @@ import { InventoryUnlockGate } from "../components/InventoryUnlockGate";
 import { InventoryImportModal } from "../components/InventoryImportModal";
 import { useAuth } from "../hooks/useAuth";
 import { canEdit } from "../config/permissions";
+import { BRAND } from "../config/brand";
 
 export function InventoryPage() {
   return (
@@ -469,7 +470,7 @@ function ReorderTab({
         const message =
           `Hello${supplier ? ` ${supplier}` : ""}, please send the following order:\n` +
           list.map((i) => `- ${i.name}: ${qty(amount(i))} ${i.unit}`).join("\n") +
-          "\nThank you — D & D Auto Spa";
+          `\nThank you — ${BRAND.name}`;
         return (
           <div key={supplier || "none"} className="rounded-lg border border-neutral-800 bg-neutral-900">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 px-4 py-3">

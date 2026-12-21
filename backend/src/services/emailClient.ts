@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from "nodemailer";
+import { BUSINESS } from "../config/business";
 
 // Outgoing email (Gmail or any SMTP). Configure via env vars:
 //   SMTP_USER  - the sending address, e.g. yourshop@gmail.com
@@ -6,7 +7,7 @@ import nodemailer, { type Transporter } from "nodemailer";
 //                2-Step Verification → App passwords), NOT the normal password
 //   SMTP_HOST  - default smtp.gmail.com
 //   SMTP_PORT  - default 465 (SSL)
-//   SMTP_FROM  - optional display sender, default "D & D Auto Spa <SMTP_USER>"
+//   SMTP_FROM  - optional display sender, default "<BUSINESS_NAME> <SMTP_USER>"
 //
 // Without SMTP_USER + SMTP_PASS every send is logged to the console instead,
 // so local development works with no mail account.
@@ -36,7 +37,7 @@ export async function sendEmail(to: string, subject: string, text: string): Prom
     return;
   }
   await getTransporter().sendMail({
-    from: process.env.SMTP_FROM || `D & D Auto Spa <${process.env.SMTP_USER}>`,
+    from: process.env.SMTP_FROM || `${BUSINESS.name} <${process.env.SMTP_USER}>`,
     to,
     subject,
     text,

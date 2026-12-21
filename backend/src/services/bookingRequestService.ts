@@ -19,12 +19,13 @@ import { createAndSendNotification } from "./notificationService";
 import { resolveLineItem, transitionBookingStatus, bookingDurationMinutes, type BookingLineItem } from "./bookingService";
 import * as schedule from "./scheduleService";
 import { safeCustomerSelect } from "../utils/prismaSelects";
+import { BUSINESS } from "../config/business";
 
 const FRONTEND_URL = (process.env.FRONTEND_URL || "http://localhost:5180").replace(/\/$/, "");
 const SHOP = {
-  name: "D & D Auto Spa",
-  address: "431/D, Ihala Kosgama, Kosgama",
-  phone: "+94 71 969 7014",
+  name: BUSINESS.name,
+  address: BUSINESS.address,
+  phone: BUSINESS.phone,
 };
 
 export type PreferredTime = "MORNING" | "AFTERNOON" | "ANY";

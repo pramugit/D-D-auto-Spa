@@ -12,6 +12,7 @@ import { EmailField, NameField, PhoneField, PlateNumberField, VehicleModelField 
 import { VEHICLE_TYPES, vehicleTypeLabel } from "../config/vehicleTypes";
 import { useAuth } from "../hooks/useAuth";
 import { canEdit } from "../config/permissions";
+import { BRAND } from "../config/brand";
 
 const inputCls =
   "w-full rounded-md border border-neutral-700 bg-black px-3 py-2 text-sm text-white focus:border-red-600 focus:outline-none disabled:opacity-60";
@@ -71,7 +72,7 @@ export function printSticker(r: FullServiceRecord) {
   @media screen { body { padding: 10mm; background: #eee; } .s { background: #fff; } }
 </style></head><body>
 <div class="s">
-  <div class="h"><span class="brand">D &amp; D AUTO SPA</span><span class="plate">${esc(r.vehicle.plateNumber)}</span></div>
+  <div class="h"><span class="brand">${esc(BRAND.name.toUpperCase())}</span><span class="plate">${esc(r.vehicle.plateNumber)}</span></div>
   <div class="row"><span>Service date</span><b>${esc(fs.dateOnly(r.completedAt ?? r.createdAt))}</b></div>
   <div class="row"><span>Current mileage</span><b>${esc(km(r.odometerKm))}</b></div>
   <div class="row"><span>Oil</span><b>${esc(oil)} · ${esc(oilType)}</b></div>

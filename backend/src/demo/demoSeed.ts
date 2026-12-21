@@ -1,5 +1,5 @@
 /**
- * Live-demo starting state: "D & D Auto Spa" with its setup only.
+ * Live-demo starting state: a detailing station (BUSINESS_NAME) with its setup only.
  *
  * Wipes every table except the landing-page ones (site_images, site_content) and the migration
  * history, then inserts the demo logins (staff + one customer account with no vehicles), the service
@@ -11,6 +11,7 @@
 import bcrypt from "bcryptjs";
 import type { Prisma, VehicleType } from "@prisma/client";
 import { prisma } from "../utils/prisma";
+import { BUSINESS } from "../config/business";
 
 export const DEMO_STAFF_PASSWORD = "Demo@2026";
 export const DEMO_CUSTOMER_PASSWORD = "Customer@2026";
@@ -18,13 +19,13 @@ export const DEMO_INVENTORY_PIN = "1234";
 
 export const DEMO_ACCOUNTS = [
   { role: "admin", label: "Owner / admin", description: "Everything: dashboard, bookings, jobs, invoices, inventory, staff and payroll.",
-    email: "admin@ddautospa.demo", password: DEMO_STAFF_PASSWORD, portal: "staff" },
+    email: "admin@vss.demo", password: DEMO_STAFF_PASSWORD, portal: "staff" },
   { role: "manager", label: "Manager", description: "Job board, quality checks, reports and daily operations.",
-    email: "manager@ddautospa.demo", password: DEMO_STAFF_PASSWORD, portal: "staff" },
+    email: "manager@vss.demo", password: DEMO_STAFF_PASSWORD, portal: "staff" },
   { role: "frontdesk", label: "Front desk", description: "Bookings, walk-ins, customers, invoices and payments.",
-    email: "frontdesk@ddautospa.demo", password: DEMO_STAFF_PASSWORD, portal: "staff" },
+    email: "frontdesk@vss.demo", password: DEMO_STAFF_PASSWORD, portal: "staff" },
   { role: "technician", label: "Technician", description: "Assigned jobs, damage inspection on the 3D car, photos.",
-    email: "kasun@ddautospa.demo", password: DEMO_STAFF_PASSWORD, portal: "staff" },
+    email: "kasun@vss.demo", password: DEMO_STAFF_PASSWORD, portal: "staff" },
   { role: "customer", label: "Customer", description: "Book a service, track the car live, approve repairs, pay.",
     email: "chaminda@demo.lk", password: DEMO_CUSTOMER_PASSWORD, portal: "customer" },
 ] as const;
@@ -63,11 +64,11 @@ export async function seedDemo(): Promise<void> {
   const mk = (data: Omit<Prisma.UserCreateInput, "passwordHash" | "inventoryPinHash">) =>
     prisma.user.create({ data: { ...data, passwordHash: staffHash, inventoryPinHash: pinHash, joinedAt: dateOnly(-400) } });
 
-  const admin = await mk({ name: "Dilan Dias", email: "admin@ddautospa.demo", phone: "0711000001", role: "ADMIN", employeeCode: "DD-001", monthlySalary: 150000 });
-  await mk({ name: "Nuwan Perera", email: "manager@ddautospa.demo", phone: "0711000002", role: "MANAGER", employeeCode: "DD-002", monthlySalary: 95000 });
-  await mk({ name: "Sachini Silva", email: "frontdesk@ddautospa.demo", phone: "0711000003", role: "RECEPTIONIST", employeeCode: "DD-003", monthlySalary: 65000 });
-  await mk({ name: "Kasun Bandara", email: "kasun@ddautospa.demo", phone: "0711000004", role: "TECHNICIAN", employeeCode: "DD-004", hourlyRate: 450, monthlySalary: 70000 });
-  await mk({ name: "Ruwan Jayasinghe", email: "ruwan@ddautospa.demo", phone: "0711000005", role: "TECHNICIAN", employeeCode: "DD-005", hourlyRate: 400, payType: "DAILY", dailyRate: 3000 });
+  const admin = await mk({ name: "Dilan Dias", email: "admin@vss.demo", phone: "0711000001", role: "ADMIN", employeeCode: "VS-001", monthlySalary: 150000 });
+  await mk({ name: "Nuwan Perera", email: "manager@vss.demo", phone: "0711000002", role: "MANAGER", employeeCode: "VS-002", monthlySalary: 95000 });
+  await mk({ name: "Sachini Silva", email: "frontdesk@vss.demo", phone: "0711000003", role: "RECEPTIONIST", employeeCode: "VS-003", monthlySalary: 65000 });
+  await mk({ name: "Kasun Bandara", email: "kasun@vss.demo", phone: "0711000004", role: "TECHNICIAN", employeeCode: "VS-004", hourlyRate: 450, monthlySalary: 70000 });
+  await mk({ name: "Ruwan Jayasinghe", email: "ruwan@vss.demo", phone: "0711000005", role: "TECHNICIAN", employeeCode: "VS-005", hourlyRate: 400, payType: "DAILY", dailyRate: 3000 });
 
   // ── Customer login (no vehicles or history — visitors add their own) ───
   await prisma.customer.create({
@@ -169,8 +170,8 @@ export async function seedDemo(): Promise<void> {
   });
 
   await prisma.bankAccount.create({
-    data: { bankName: "Commercial Bank", accountName: "D & D Auto Spa (Pvt) Ltd", accountNumber: "1000 2345 6789", branch: "Kosgama" },
+    data: { bankName: "Commercial Bank", accountName: `${BUSINESS.name} (Pvt) Ltd`, accountNumber: "1000 2345 6789", branch: "Colombo" },
   });
 
-  console.log("[demo] D & D Auto Spa setup loaded (no sample customers or jobs)");
+  console.log(`[demo] ${BUSINESS.name} setup loaded (no sample customers or jobs)`);
 }

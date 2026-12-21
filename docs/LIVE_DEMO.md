@@ -1,7 +1,7 @@
 # Live demo
 
 The public "Try the live demo" on the RenderedBy website (Products → POS Systems → Vehicle Service
-Station System) runs this app in **demo mode**: an empty detailing station, *D & D Auto Spa*, that
+Station System) runs this app in **demo mode**: an empty detailing station, *Vehicle Service Station* (neutral name and RenderedBy logo; `VITE_DEMO_BRAND` + `BUSINESS_NAME` in docker-compose.demo.yml), that
 anyone can click through.
 
 ## What demo mode does (`DEMO_MODE=true`, see `backend/src/demo/`)
@@ -24,10 +24,10 @@ anyone can click through.
 
 | Role | Email | Password |
 |---|---|---|
-| Owner / admin | admin@ddautospa.demo | Demo@2026 |
-| Manager | manager@ddautospa.demo | Demo@2026 |
-| Front desk | frontdesk@ddautospa.demo | Demo@2026 |
-| Technician | kasun@ddautospa.demo | Demo@2026 |
+| Owner / admin | admin@vss.demo | Demo@2026 |
+| Manager | manager@vss.demo | Demo@2026 |
+| Front desk | frontdesk@vss.demo | Demo@2026 |
+| Technician | kasun@vss.demo | Demo@2026 |
 | Customer (portal) | chaminda@demo.lk | Customer@2026 |
 
 Inventory PIN for every staff account: `1234`.

@@ -11,6 +11,8 @@ services:
       args:
         VITE_API_URL: /api
         VITE_STAFF_PORTAL_PATH: ${DEMO_STAFF_PORTAL_PATH:-/staff-portal/login}
+        # Neutral "Vehicle Service Station" branding with the RenderedBy logo (no real business name).
+        VITE_DEMO_BRAND: "true"
     ports:
       - "${DEMO_WEB_PORT:-8091}:80"
     depends_on:
@@ -22,6 +24,10 @@ services:
     build: ./backend
     environment:
       DEMO_MODE: "true"
+      # Name used in messages, reports and passkey prompts (instead of D & D Auto Spa).
+      BUSINESS_NAME: Vehicle Service Station
+      BUSINESS_ADDRESS: Live demo by RenderedBy
+      BUSINESS_PHONE: ""
       DEMO_RESET_HOUR: ${DEMO_RESET_HOUR:-3}
       DEMO_TIMEZONE: Asia/Colombo
       # Sample bookings are placed at shop hours, so the server clock must run on shop time.

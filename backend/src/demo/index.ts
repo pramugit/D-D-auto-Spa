@@ -13,6 +13,7 @@
 import type { Express, NextFunction, Request, Response } from "express";
 import { prisma } from "../utils/prisma";
 import { DEMO_ACCOUNTS, DEMO_INVENTORY_PIN, seedDemo } from "./demoSeed";
+import { BUSINESS } from "../config/business";
 
 export const DEMO_MODE = (process.env.DEMO_MODE ?? "").toLowerCase() === "true";
 const RESET_HOUR = Number(process.env.DEMO_RESET_HOUR ?? 3);
@@ -90,7 +91,7 @@ function demoInfo(_req: Request, res: Response) {
   if (!DEMO_MODE) return res.json({ demo: false });
   res.json({
     demo: true,
-    business: "D & D Auto Spa",
+    business: BUSINESS.name,
     resetsAt: nextReset(),
     resetHour: RESET_HOUR,
     timezone: TIMEZONE,

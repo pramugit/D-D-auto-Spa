@@ -3,6 +3,7 @@ import { AppError } from "../utils/AppError";
 import { createAndSendNotification } from "./notificationService";
 import { getOrCreateLink } from "./damageInspectionService";
 import { recalculateInvoiceIfExists } from "./invoiceService";
+import { BUSINESS } from "../config/business";
 
 /**
  * Booked-job flow on the job card page (walk-ins have their own Daily Jobs flow):
@@ -107,8 +108,8 @@ export async function sendTiming(jobCardId: string, waiting: "LOUNGE" | "LEAVE",
     const car = `${vehicle.make} ${vehicle.model} (${vehicle.plateNumber})`;
     const message =
       waiting === "LOUNGE"
-        ? `Hi ${customer.name}, thank you for confirming. Please relax in our customer lounge — your ${car} should be ready ${when}. We'll let you know as soon as it's done.\n\nD & D Auto Spa`
-        : `Hi ${customer.name}, thank you for confirming. You're free to leave — your ${car} should be ready ${when}. We'll WhatsApp you as soon as it's ready to collect.\n\nD & D Auto Spa`;
+        ? `Hi ${customer.name}, thank you for confirming. Please relax in our customer lounge — your ${car} should be ready ${when}. We'll let you know as soon as it's done.\n\n${BUSINESS.name}`
+        : `Hi ${customer.name}, thank you for confirming. You're free to leave — your ${car} should be ready ${when}. We'll WhatsApp you as soon as it's ready to collect.\n\n${BUSINESS.name}`;
     const n = await createAndSendNotification({ customerId: customer.id, type: "GENERAL", channel: "WHATSAPP", message });
     if (n.status === "FAILED") throw new AppError(502, "WhatsApp message failed to send — tell the customer in person");
     sent = true;
@@ -169,7 +170,7 @@ export async function addExtraWork(
   const message =
     `Hi ${customer.name}, while working on your ${vehicle.make} ${vehicle.model} (${vehicle.plateNumber}) we found something that needs attention:\n` +
     `• ${what} — Rs. ${input.price.toLocaleString("en-LK", { minimumFractionDigits: 2 })}\n\n` +
-    `Please look at the photo and approve or decline here: ${url}\n\nD & D Auto Spa`;
+    `Please look at the photo and approve or decline here: ${url}\n\n${BUSINESS.name}`;
   const n = await createAndSendNotification({ customerId: customer.id, type: "INSPECTION_REPORT", channel: "WHATSAPP", message });
   if (n.status === "FAILED") return { url, sent: false, warning: "WhatsApp message failed to send — copy the link and share it another way" };
   await prisma.damageInspection.update({ where: { id: inspection.id }, data: { sentToCustomerAt: new Date() } });

@@ -1,11 +1,12 @@
 import type { SiteContentData } from "../api/siteContent";
+import { BRAND } from "./brand";
 
 export const DEFAULT_SITE_CONTENT: SiteContentData = {
   contact: {
-    location: "431/D, Ihala Kosgama, Kosgama",
+    location: BRAND.address,
     email: "hello@autobody.test",
     hours: "Mon - Sat: 8:00 AM - 6:00 PM",
-    phone: "+94 71 969 7014 / +94 72 310 2373",
+    phone: BRAND.phones.join(" / "),
   },
   hero: {
     slides: [
@@ -35,7 +36,7 @@ export const DEFAULT_SITE_CONTENT: SiteContentData = {
     image:
       "https://plus.unsplash.com/premium_photo-1661443450192-f589ab785b62?fm=jpg&q=60&w=800&auto=format&fit=crop",
     paragraph:
-      "D & D Auto Spa is a dedicated exterior & interior detailing station — wash, wax, polish, paint correction, ceramic coating and dent/scratch removal. No mechanical repairs, just a car that looks its absolute best.",
+      `${BRAND.name} is a dedicated exterior & interior detailing station — wash, wax, polish, paint correction, ceramic coating and dent/scratch removal. No mechanical repairs, just a car that looks its absolute best.`,
     bullets: [
       "We care about your car as much as you do.",
       "Certified & trained staff using proper equipment.",

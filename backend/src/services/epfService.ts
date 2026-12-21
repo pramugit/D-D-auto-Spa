@@ -1,5 +1,6 @@
 import { prisma } from "../utils/prisma";
 import { AppError } from "../utils/AppError";
+import { BUSINESS } from "../config/business";
 
 /**
  * Sri Lanka EPF / ETF.
@@ -24,7 +25,7 @@ const DEFAULTS: PayrollSettings = {
   epfEmployeeRate: 8,
   epfEmployerRate: 12,
   etfRate: 3,
-  employerName: "D & D Auto Spa",
+  employerName: BUSINESS.name,
   employerEpfNumber: "",
   employerEtfNumber: "",
 };

@@ -4,6 +4,7 @@ import { AppError } from "../utils/AppError";
 import { createAndSendNotification } from "./notificationService";
 import { createWalkInJob, transitionBookingStatus } from "./bookingService";
 import { ensureInvoiceForBooking } from "./invoiceService";
+import { BUSINESS } from "../config/business";
 
 // ─────────────────────────────────────────────────────────────────────
 // "Whichever comes first" next-service rules
@@ -607,7 +608,7 @@ export function buildServiceReport(r: RecordWithRelations): string {
   const oilExtra = [OIL_TYPE_LABELS[r.oilType], r.oilLiters ? `${Number(r.oilLiters)} L` : null].filter(Boolean).join(", ");
   const filters = [r.oilFilterReplaced ? "Oil filter" : null, r.airFilterReplaced ? "Air filter" : null].filter(Boolean);
   const lines = [
-    "*D & D Auto Spa — Digital Service Report*",
+    `*${BUSINESS.name} — Digital Service Report*`,
     "",
     `Hi ${r.customer.name},`,
     `Vehicle: ${v.make} ${v.model} (${v.plateNumber})`,
@@ -631,7 +632,7 @@ export function buildServiceReport(r: RecordWithRelations): string {
     }
     lines.push(`View${bill.balance > 0 ? " & pay" : ""} your bill: ${FRONTEND_URL}/portal/bookings/${r.booking.id}`);
   }
-  lines.push("", "We'll send you a reminder before your next service is due. Thank you for choosing D & D Auto Spa!");
+  lines.push("", `We'll send you a reminder before your next service is due. Thank you for choosing ${BUSINESS.name}!`);
   return lines.join("\n");
 }
 
@@ -660,7 +661,7 @@ export function buildReminder(r: RecordWithRelations): string {
   } else {
     body = `Your next service is due at ${fmtKm(r.nextServiceKm)} or on ${due}, whichever comes first.`;
   }
-  return `Hi ${r.customer.name}, a friendly reminder from D & D Auto Spa about your ${vehicle}.\n\n${body}\n\nReply to this message or book online to reserve a slot.`;
+  return `Hi ${r.customer.name}, a friendly reminder from ${BUSINESS.name} about your ${vehicle}.\n\n${body}\n\nReply to this message or book online to reserve a slot.`;
 }
 
 export async function sendReminder(id: string): Promise<string> {

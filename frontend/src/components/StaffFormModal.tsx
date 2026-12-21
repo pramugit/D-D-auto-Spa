@@ -248,7 +248,7 @@ export function StaffFormModal({
               </F>
             )}
             <F label="Bank">
-              <input value={f.bankName} onChange={set("bankName")} className={inputCls} placeholder="e.g. Commercial Bank — Kosgama" />
+              <input value={f.bankName} onChange={set("bankName")} className={inputCls} placeholder="e.g. Commercial Bank — Main branch" />
             </F>
             <F label="Account number">
               <input value={f.bankAccount} onChange={set("bankAccount")} className={inputCls} />
