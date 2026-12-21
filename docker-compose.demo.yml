@@ -1,11 +1,14 @@
 # Public live demo stack (sample data, nightly reset, risky actions turned off).
 #   cp .env.demo.example .env.demo   # then fill in the secrets
 #   docker compose -f docker-compose.demo.yml --env-file .env.demo up -d --build
+# On the RenderedBy server (behind the ceylontecture Caddy edge) it also uses
+# docker-compose.demo.edge.yml; ceylontecture-infra's `./scripts/deploy.sh vss-demo` does it all.
 # See docs/LIVE_DEMO.md.
 name: vss-demo
 
 services:
   web:
+    image: vss-demo-web:latest
     build:
       context: ./frontend
       args:
@@ -21,6 +24,7 @@ services:
     restart: unless-stopped
 
   api:
+    image: vss-demo-api:latest
     build: ./backend
     environment:
       DEMO_MODE: "true"

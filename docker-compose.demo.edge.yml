@@ -1,0 +1,30 @@
+# Server overlay for the live demo: runs it behind the ceylontecture Caddy edge.
+#
+#   docker compose -f docker-compose.demo.yml -f docker-compose.demo.edge.yml --env-file .env.demo up -d
+#
+# (ceylontecture-infra's `./scripts/deploy.sh vss-demo` builds, ships and starts it this way.)
+# - No ports on the server: only Caddy reaches the demo, over the shared `proxy` network,
+#   as `vss-demo-web:80` (Caddy serves it at https://vss-demo.renderedby.com).
+# - The API sits behind Caddy and the web container's nginx, so it trusts two proxy hops
+#   for the visitor's address (used by the sign-in lockout).
+# - Memory caps keep the demo from crowding the other apps on the shared box.
+services:
+  web:
+    ports: !reset []
+    networks:
+      default:
+      proxy:
+        aliases: [vss-demo-web]
+    mem_limit: 64m
+
+  api:
+    environment:
+      DEMO_TRUST_PROXY: "2"
+    mem_limit: 512m
+
+  db:
+    mem_limit: 256m
+
+networks:
+  proxy:
+    external: true
