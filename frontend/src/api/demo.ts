@@ -6,8 +6,6 @@ export interface DemoAccount {
   role: string;
   label: string;
   description: string;
-  email: string;
-  password: string;
   portal: DemoPortal;
 }
 export interface DemoInfo {
@@ -17,6 +15,8 @@ export interface DemoInfo {
   timezone?: string;
   inventoryPin?: string;
   accounts?: DemoAccount[];
+  /** RenderedBy page where visitors get access ("Continue with Google"). */
+  accessPage?: string;
   blocked?: string;
 }
 
@@ -29,4 +29,14 @@ export function getDemoInfo(): Promise<DemoInfo> {
     .then((r) => r.data)
     .catch(() => ({ demo: false }));
   return cached;
+}
+
+export type DemoSession =
+  | { portal: "staff"; token: string; user: import("./types").StaffUser }
+  | { portal: "customer"; token: string; customer: import("./portal").CustomerSummary };
+
+/** Signs in as a demo role with a ticket from the RenderedBy website (the only way into the demo). */
+export async function startDemoSession(role: string, ticket: string): Promise<DemoSession> {
+  const { data } = await axios.post<DemoSession>(`${API_URL}/demo/session`, { role, ticket });
+  return data;
 }

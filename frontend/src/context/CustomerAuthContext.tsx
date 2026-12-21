@@ -8,6 +8,8 @@ interface CustomerAuthContextValue {
   customer: CustomerSummary | null;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
+  /** Use a sign-in the server already made (the live demo's POST /demo/session). */
+  signInWith: (result: { token: string; customer: CustomerSummary }) => void;
   register: (input: { name: string; phone: string; email: string; password: string; address?: string }) => Promise<void>;
   logout: () => void;
   refreshLoyalty: (points: number) => void;
@@ -41,6 +43,9 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     persist(await loginCustomer(email, password));
   }, []);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const signInWith = useCallback((result: { token: string; customer: CustomerSummary }) => persist(result), []);
 
   const register = useCallback(
     async (input: { name: string; phone: string; email: string; password: string; address?: string }) => {
@@ -79,12 +84,13 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
       customer,
       isAuthenticated: !!token && !!customer,
       login,
+      signInWith,
       register,
       logout,
       refreshLoyalty,
       refreshProfile,
     }),
-    [customer, token, login, register, logout, refreshLoyalty, refreshProfile]
+    [customer, token, login, signInWith, register, logout, refreshLoyalty, refreshProfile]
   );
 
   return <CustomerAuthContext.Provider value={value}>{children}</CustomerAuthContext.Provider>;

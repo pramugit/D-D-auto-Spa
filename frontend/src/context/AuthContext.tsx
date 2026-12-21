@@ -1,6 +1,6 @@
 import { createContext, useCallback, useMemo, useState, type ReactNode } from "react";
 import { getStoredToken, setStoredToken } from "../api/client";
-import { login as loginRequest } from "../api/auth";
+import { login as loginRequest, type LoginResponse } from "../api/auth";
 import type { StaffRole, StaffUser } from "../api/types";
 
 const USER_KEY = "autobody_user";
@@ -11,6 +11,8 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   /** With `expectedRole`, rejects (without signing in) if the account has a different role. */
   login: (email: string, password: string, expectedRole?: StaffRole) => Promise<void>;
+  /** Use a sign-in the server already made (the live demo's POST /demo/session). */
+  signInWith: (result: LoginResponse) => void;
   logout: () => void;
 }
 
@@ -52,6 +54,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(result.user);
   }, []);
 
+  const signInWith = useCallback((result: LoginResponse) => {
+    setStoredToken(result.token);
+    sessionStorage.setItem(USER_KEY, JSON.stringify(result.user));
+    setToken(result.token);
+    setUser(result.user);
+  }, []);
+
   const logout = useCallback(() => {
     setStoredToken(null);
     sessionStorage.removeItem(USER_KEY);
@@ -60,8 +69,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, token, isAuthenticated: !!token && !!user, login, logout }),
-    [user, token, login, logout]
+    () => ({ user, token, isAuthenticated: !!token && !!user, login, signInWith, logout }),
+    [user, token, login, signInWith, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
