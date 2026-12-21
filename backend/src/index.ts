@@ -34,8 +34,13 @@ import webauthnRoutes from "./routes/webauthnRoutes";
 import attendanceRoutes from "./routes/attendanceRoutes";
 import leaveRoutes from "./routes/leaveRoutes";
 import payrollRoutes from "./routes/payrollRoutes";
+import fullServiceRoutes from "./routes/fullServiceRoutes";
+import { startServiceReminderScheduler } from "./services/fullServiceService";
+import { installDemo } from "./demo";
 
 const app = express();
+// Live-demo mode (off unless DEMO_MODE=true) — see src/demo/index.ts.
+installDemo(app);
 
 app.use(cors({ origin: process.env.CORS_ORIGIN ?? "http://localhost:5180" }));
 app.use(express.json());
@@ -85,6 +90,7 @@ app.use("/webauthn", webauthnRoutes);
 app.use("/attendance", attendanceRoutes);
 app.use("/leaves", leaveRoutes);
 app.use("/payroll", payrollRoutes);
+app.use("/full-service-records", fullServiceRoutes);
 
 app.use(errorHandler);
 
@@ -92,4 +98,5 @@ const port = Number(process.env.PORT ?? 4000);
 app.listen(port, () => {
   console.log(`Backend listening on http://localhost:${port}`);
   startDailyReportScheduler();
+  startServiceReminderScheduler();
 });

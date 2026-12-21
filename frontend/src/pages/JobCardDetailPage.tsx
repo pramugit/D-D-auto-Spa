@@ -324,9 +324,14 @@ export function JobCardDetailPage() {
     <div>
       <Link
         to={isWalkIn ? "/daily-jobs" : "/job-board"}
-        className="mb-4 inline-block text-sm text-neutral-400 hover:underline"
+        className="no-print mb-4 inline-flex items-center gap-2 rounded-md border border-neutral-700 bg-neutral-900 px-4 py-2 text-sm font-medium text-neutral-200 transition hover:border-red-600 hover:bg-red-950 hover:text-white"
       >
-        ← Back to {isWalkIn ? "Daily Jobs" : "Booking Job Board"}
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4">
+          <rect x="3" y="4" width="5" height="16" rx="1" />
+          <rect x="10" y="4" width="5" height="10" rx="1" />
+          <rect x="17" y="4" width="4" height="13" rx="1" />
+        </svg>
+        Back to {isWalkIn ? "Daily Jobs" : "Booking Job Board"}
       </Link>
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-neutral-800 bg-neutral-900 p-5">
@@ -984,7 +989,7 @@ function InventoryUsageSection({
                 <input
                   type="number"
                   min={0}
-                  step="0.01"
+                  step="1"
                   value={externalUnitCost}
                   onChange={(e) => setExternalUnitCost(Number(e.target.value))}
                   placeholder="Unit cost (Rs.)"

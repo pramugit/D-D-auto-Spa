@@ -287,7 +287,7 @@ export function DailyJobInventory({
                 <input
                   type="number"
                   min={0}
-                  step="0.01"
+                  step="1"
                   value={externalUnitCost}
                   onChange={(e) => setExternalUnitCost(e.target.value)}
                   placeholder="Unit cost (Rs.)"

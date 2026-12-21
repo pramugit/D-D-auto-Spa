@@ -16,7 +16,7 @@ import {
   transitionBookingStatus,
 } from "../services/bookingService";
 import { safeCustomerSelect, safeStaffSelect } from "../utils/prismaSelects";
-import { createInvoiceForJobCard } from "../services/invoiceService";
+import { ensureInvoiceForBooking } from "../services/invoiceService";
 
 const bookingInclude = {
   vehicle: true,
@@ -171,15 +171,7 @@ export async function updateStatus(req: Request, res: Response) {
   // itself — avoids a circular import between bookingService and
   // invoiceService (which already depends on bookingService for the
   // payment-triggered auto-completion).
-  if (booking.status === "QUALITY_CHECK") {
-    const jobCard = await prisma.jobCard.findUnique({ where: { bookingId: booking.id } });
-    if (jobCard) {
-      const existingInvoice = await prisma.invoice.findUnique({ where: { jobCardId: jobCard.id } });
-      if (!existingInvoice) {
-        await createInvoiceForJobCard(jobCard.id);
-      }
-    }
-  }
+  if (booking.status === "QUALITY_CHECK") await ensureInvoiceForBooking(booking.id);
 
   res.json(withOwnerRole(booking));
 }

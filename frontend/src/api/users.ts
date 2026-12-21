@@ -35,6 +35,9 @@ export async function createUser(
     password: string;
     role: StaffRole;
     monthlySalary?: number;
+    payType?: "MONTHLY" | "WEEKLY" | "DAILY";
+    dailyRate?: number;
+    weeklyRate?: number;
   } & StaffDetailsInput
 ): Promise<StaffUser> {
   const { data } = await apiClient.post<StaffUser>("/users", input);
@@ -50,6 +53,9 @@ export async function updateUser(
     role: StaffRole;
     password: string;
     monthlySalary: number | null;
+    payType: "MONTHLY" | "WEEKLY" | "DAILY";
+    dailyRate: number | null;
+    weeklyRate: number | null;
     active: boolean;
   }> &
     StaffDetailsInput

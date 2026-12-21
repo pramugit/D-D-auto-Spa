@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import * as attendanceApi from "../api/attendance";
 import type { KioskPunchResult } from "../api/attendance";
 import { apiErrorMessage } from "../api/client";
+import { PoweredBy } from "../components/PoweredBy";
 
 const CODE_LENGTH = 4;
 const RESULT_SECONDS = 5;
@@ -190,6 +191,7 @@ export function AttendanceKioskPage() {
       )}
 
       {showExit && <ExitDialog onCancel={() => setShowExit(false)} onExit={() => navigate("/attendance")} />}
+      <PoweredBy className="absolute inset-x-0 bottom-3 px-4" />
     </div>
   );
 }

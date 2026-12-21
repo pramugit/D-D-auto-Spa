@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import * as usersApi from "../api/users";
-import type { StaffRole, StaffUser } from "../api/types";
+import type { PayType, StaffRole, StaffUser } from "../api/types";
 import { apiErrorMessage } from "../api/client";
 import { Modal } from "./Modal";
 
@@ -60,9 +60,12 @@ export function StaffFormModal({
     shiftStart: staff?.shiftStart ?? "08:00",
     shiftEnd: staff?.shiftEnd ?? "18:00",
     monthlySalary: staff?.monthlySalary ? String(Number(staff.monthlySalary)) : "",
+    dailyRate: staff?.dailyRate ? String(Number(staff.dailyRate)) : "",
+    weeklyRate: staff?.weeklyRate ? String(Number(staff.weeklyRate)) : "",
     epfNumber: staff?.epfNumber ?? "",
   });
   const [epfMember, setEpfMember] = useState(staff?.epfMember ?? true);
+  const [payType, setPayType] = useState<PayType>(staff?.payType ?? "MONTHLY");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
@@ -100,7 +103,14 @@ export function StaffFormModal({
             ...(f.phone ? { phone: f.phone } : {}),
             role: f.role,
             ...(f.password ? { password: f.password } : {}),
-            ...(showPay ? { monthlySalary: f.monthlySalary === "" ? null : Number(f.monthlySalary) } : {}),
+            ...(showPay
+              ? {
+                  payType,
+                  monthlySalary: f.monthlySalary === "" ? null : Number(f.monthlySalary),
+                  dailyRate: f.dailyRate === "" ? null : Number(f.dailyRate),
+                  weeklyRate: f.weeklyRate === "" ? null : Number(f.weeklyRate),
+                }
+              : {}),
             ...details,
           })
         : await usersApi.createUser({
@@ -109,7 +119,10 @@ export function StaffFormModal({
             ...(f.phone ? { phone: f.phone } : {}),
             role: f.role,
             password: f.password,
+            ...(showPay ? { payType } : {}),
             ...(showPay && f.monthlySalary !== "" ? { monthlySalary: Number(f.monthlySalary) } : {}),
+            ...(showPay && f.dailyRate !== "" ? { dailyRate: Number(f.dailyRate) } : {}),
+            ...(showPay && f.weeklyRate !== "" ? { weeklyRate: Number(f.weeklyRate) } : {}),
             ...details,
             employeeCode: details.employeeCode ?? undefined,
           } as Parameters<typeof usersApi.createUser>[0]);
@@ -191,9 +204,49 @@ export function StaffFormModal({
 
         {showPay && (
           <Section title="Salary & bank">
-            <F label="Monthly salary (Rs.)" hint="Blank = not on payroll">
-              <input type="number" min={0} step="0.01" value={f.monthlySalary} onChange={set("monthlySalary")} className={inputCls} />
+            <F label="Pay type" hint={
+                payType === "DAILY"
+                  ? "Paid per day worked (+ paid leave days)"
+                  : payType === "WEEKLY"
+                    ? "Fixed wage per Mon–Sat week; unpaid days deducted"
+                    : "Fixed salary; unpaid days deducted"
+              }>
+              <div className="flex rounded-md border border-neutral-700 p-0.5" role="radiogroup" aria-label="Pay type">
+                {(
+                  [
+                    ["MONTHLY", "Monthly salary"],
+                    ["WEEKLY", "Weekly wage"],
+                    ["DAILY", "Daily wage"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={payType === k}
+                    onClick={() => setPayType(k)}
+                    className={`flex-1 rounded px-3 py-1.5 text-sm font-medium transition ${
+                      payType === k ? "bg-red-600 text-white" : "text-neutral-400 hover:text-white"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </F>
+            {payType === "DAILY" ? (
+              <F label="Daily wage (Rs.)" hint="Blank = not on payroll">
+                <input type="number" min={0} step="1" value={f.dailyRate} onChange={set("dailyRate")} className={inputCls} />
+              </F>
+            ) : payType === "WEEKLY" ? (
+              <F label="Weekly wage (Rs.)" hint="Paid in monthly payroll as wage ÷ 6 per working day. Blank = not on payroll">
+                <input type="number" min={0} step="1" value={f.weeklyRate} onChange={set("weeklyRate")} className={inputCls} />
+              </F>
+            ) : (
+              <F label="Monthly salary (Rs.)" hint="Blank = not on payroll">
+                <input type="number" min={0} step="1" value={f.monthlySalary} onChange={set("monthlySalary")} className={inputCls} />
+              </F>
+            )}
             <F label="Bank">
               <input value={f.bankName} onChange={set("bankName")} className={inputCls} placeholder="e.g. Commercial Bank — Kosgama" />
             </F>

@@ -243,6 +243,7 @@ export async function daySchedule(date: string) {
       services: {
         select: {
           price: true,
+          durationMinutes: true,
           service: { select: { name: true, durationMinutes: true } },
           package: { select: { name: true, durationMinutes: true, services: { select: { service: { select: { durationMinutes: true } } } } } },
         },

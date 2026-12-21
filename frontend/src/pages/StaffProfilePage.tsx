@@ -41,7 +41,7 @@ export function StaffProfilePage() {
   const { user } = useAuth();
   const isAdmin = !!user && canEdit(user.role, "staff");
   const seesPayroll = !!user && canView(user.role, "payroll");
-  const canFix = !!user && ["ADMIN", "MANAGER"].includes(user.role);
+  const canFix = !!user && user.role === "ADMIN"; // manager is view-only
   const month = params.get("month") ?? staffApi.currentMonth();
   const [tab, setTab] = useState<Tab>("overview");
   const [p, setP] = useState<StaffProfile | null>(null);
@@ -195,12 +195,29 @@ export function StaffProfilePage() {
             </Card>
             {seesPayroll && (
               <Card title={`Pay — ${staffApi.monthLabel(month)}`}>
-                <Info label="Monthly salary" value={u.monthlySalary ? money(Number(u.monthlySalary)) : "Not on payroll"} />
+                {u.payType === "DAILY" ? (
+                  <Info label="Daily wage" value={u.dailyRate ? `${money(Number(u.dailyRate))} / day` : "Not on payroll"} />
+                ) : u.payType === "WEEKLY" ? (
+                  <Info label="Weekly wage" value={u.weeklyRate ? `${money(Number(u.weeklyRate))} / week` : "Not on payroll"} />
+                ) : (
+                  <Info label="Monthly salary" value={u.monthlySalary ? money(Number(u.monthlySalary)) : "Not on payroll"} />
+                )}
                 {p.payEstimate && (
                   <>
-                    <Info label="Daily rate" value={money(p.payEstimate.dailyRate)} />
+                    {p.payEstimate.payType === "DAILY" ? (
+                      <Info label={`Earned (${p.payEstimate.paidDays} paid days)`} value={money(p.payEstimate.basePay)} />
+                    ) : (
+                      <>
+                        {p.payEstimate.payType === "WEEKLY" && (
+                          <Info label={`Basic (${s.workingDays} working days)`} value={money(p.payEstimate.basePay)} />
+                        )}
+                        <Info label="Daily rate" value={money(p.payEstimate.dailyRate)} />
+                      </>
+                    )}
                     <Info label="Overtime (1.5×)" value={`+ ${money(p.payEstimate.overtimePay)}`} />
-                    <Info label={`Unpaid days (${s.unpaidDays})`} value={`− ${money(p.payEstimate.absenceDeduction)}`} />
+                    {p.payEstimate.payType !== "DAILY" && (
+                      <Info label={`Unpaid days (${s.unpaidDays})`} value={`− ${money(p.payEstimate.absenceDeduction)}`} />
+                    )}
                     {p.payEstimate.epfEmployee > 0 && <Info label="EPF (employee)" value={`− ${money(p.payEstimate.epfEmployee)}`} />}
                     <div className="mt-2 flex justify-between border-t border-neutral-800 pt-2 text-sm">
                       <span className="text-neutral-300">Net so far</span>

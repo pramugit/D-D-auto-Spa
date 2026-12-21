@@ -15,6 +15,8 @@ const invoiceInclude = {
           // Needed for the printable invoice document's line-item table
           // (see InvoiceDocument.tsx) — not previously included here.
           services: { include: { service: true, package: true } },
+          // Set when this bill is for a full service (Invoices page badge + link).
+          fullServiceRecord: { select: { id: true, stage: true } },
         },
       },
       // Approved damage-repair charges and externally-purchased parts are
@@ -43,9 +45,10 @@ export async function get(req: Request, res: Response) {
 export async function list(req: Request, res: Response) {
   const status = typeof req.query.status === "string" ? req.query.status : undefined;
   const where: Record<string, unknown> = status ? { status } : {};
-  if (req.user?.type === "customer") {
-    where.jobCard = { booking: { customerId: req.user.sub } };
-  }
+  const booking: Record<string, unknown> = {};
+  if (req.query.kind === "full-service") booking.fullServiceRecord = { isNot: null };
+  if (req.user?.type === "customer") booking.customerId = req.user.sub;
+  if (Object.keys(booking).length) where.jobCard = { booking };
   const invoices = await prisma.invoice.findMany({ where, include: invoiceInclude, orderBy: { createdAt: "desc" } });
   res.json(invoices);
 }

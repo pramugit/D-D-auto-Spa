@@ -13,7 +13,6 @@ import {
   updateInventoryItemSchema,
 } from "../utils/schemas";
 import { asyncHandler } from "../middleware/errorHandler";
-import { uploadStockDocument } from "../middleware/upload";
 
 const router = Router();
 // Every write also requires the fingerprint/passkey (or password
@@ -42,7 +41,6 @@ router.get("/movements", viewPage, asyncHandler(controller.movements));
 router.get("/recipes", viewPage, asyncHandler(controller.recipes));
 router.put("/recipes/:serviceId", manage, validateBody(setRecipeSchema), asyncHandler(controller.setRecipe));
 router.post("/starter-kit", manage, asyncHandler(controller.starterKit));
-router.post("/import/scan", manage, uploadStockDocument.single("file"), asyncHandler(controller.scanDocument));
 router.post("/import", manage, validateBody(importInventorySchema), asyncHandler(controller.importItems));
 router.post("/:id/receive", manage, validateBody(receiveStockSchema), asyncHandler(controller.receive));
 router.post("/:id/count", manage, validateBody(countStockSchema), asyncHandler(controller.count));

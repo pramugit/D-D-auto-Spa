@@ -12,7 +12,7 @@ router.get("/", asyncHandler(controller.list));
 router.put(
   "/:slot",
   authenticate,
-  requireRole(["ADMIN"]),
+  requireRole(["ADMIN"]), // Website Gallery: PERMISSIONS.siteGallery.edit (manager is view-only)
   uploadGallery.single("image"),
   asyncHandler(controller.replace),
 );

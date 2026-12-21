@@ -49,6 +49,8 @@ export type JobNotificationType =
   | "DAMAGE_MARKING_DECIDED"
   | "INSPECTION_CONFIRMED";
 
+export type PayType = "MONTHLY" | "WEEKLY" | "DAILY";
+
 export interface StaffUser {
   id: string;
   name: string;
@@ -57,6 +59,9 @@ export interface StaffUser {
   role: StaffRole;
   hourlyRate?: string | null;
   monthlySalary?: string | null;
+  payType?: PayType;
+  dailyRate?: string | null;
+  weeklyRate?: string | null;
   createdAt: string;
   active?: boolean;
   employeeCode?: string | null;
@@ -108,6 +113,9 @@ export interface SalaryPayment {
     epfMember?: boolean;
   };
   month: string;
+  payType: PayType;
+  dailyRate: string | null;
+  weeklyRate: string | null;
   baseSalary: string;
   epfBase: string;
   epfEmployee: string;
@@ -140,6 +148,8 @@ export interface Customer {
   loyaltyPoints: number;
   createdAt: string;
   vehicles?: Vehicle[];
+  /** Has a customer-portal password (staff customer endpoints only). */
+  hasPortalLogin?: boolean;
 }
 
 export interface Vehicle {
@@ -166,16 +176,21 @@ export interface ServicePricing {
   serviceId: string;
   vehicleType: VehicleType;
   price: string;
+  /** Time for this vehicle type; null = the service's own durationMinutes. */
+  durationMinutes?: number | null;
 }
 
 export interface Service {
   id: string;
-  categoryId: string;
-  category?: ServiceCategory;
+  /** Null for full services (engine work: no Exterior/Interior). */
+  categoryId: string | null;
+  category?: ServiceCategory | null;
   name: string;
   description?: string | null;
   durationMinutes: number;
   active: boolean;
+  /** Listed under the Catalog's "Full Services" tab. */
+  isFullService?: boolean;
   pricing: ServicePricing[];
 }
 
@@ -239,6 +254,8 @@ export interface Booking {
   status: BookingStatus;
   createdAt: string;
   isWalkIn?: boolean;
+  /** Set when this job is a full service (invoice list/detail). */
+  fullServiceRecord?: { id: string; stage: string } | null;
   currentOwnerUserId?: string | null;
   currentOwnerRole?: StaffRole | null;
   currentOwner?: { id: string; name: string; email: string; role: StaffRole } | null;

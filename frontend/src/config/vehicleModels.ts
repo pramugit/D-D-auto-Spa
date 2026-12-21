@@ -1,12 +1,10 @@
 import type { VehicleType } from "../api/types";
 
-// One rotatable 3D model per vehicle category (CC0 — Kenney's Car Kit for
-// most, Quaternius' Public Transport Pack for the bus — see
-// public/vehicle-models/CREDITS.txt). A few categories reuse the closest
-// available shape rather than an exact match: JEEP uses the boxier
-// suv-luxury model, CAB uses the pickup-style truck model, LORRY uses the
-// box-truck "delivery" model, and SEVEN_SEATER reuses the VAN model since
-// no free minivan/people-carrier model was found.
+// One rotatable 3D model per vehicle category, built in-house with three.js
+// (source: "3D vehicle models GLB/vehicles.js"; see
+// public/vehicle-models/CREDITS.txt for the key -> file mapping). JEEP uses
+// the off-roader, CAB the pickup, LORRY the box truck, VAN the Sri Lankan
+// passenger van (KDH), and SEVEN_SEATER its own three-row SUV.
 const VEHICLE_MODELS: Record<VehicleType, string> = {
   SEDAN: "/vehicle-models/SEDAN.glb",
   HATCHBACK: "/vehicle-models/HATCHBACK.glb",

@@ -5,6 +5,7 @@ import type { PublicInspection, PublicInspectionMarking } from "../api/inspectio
 import { API_URL, apiErrorMessage } from "../api/client";
 import type { DamageMarking } from "../api/types";
 import { DamageInspectionDiagram } from "../components/DamageInspectionDiagram";
+import { PoweredBy } from "../components/PoweredBy";
 
 const money = (v: string | number | null | undefined) =>
   `Rs. ${Number(v ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -306,6 +307,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <main className="mx-auto max-w-xl px-4 py-6">{children}</main>
+      <PoweredBy className="pb-6" />
     </div>
   );
 }

@@ -16,6 +16,8 @@ export async function createCustomer(input: {
   phone: string;
   email?: string;
   address?: string;
+  /** Customer-portal password (admin only). */
+  password?: string;
 }): Promise<Customer> {
   const { data } = await apiClient.post<Customer>("/customers", input);
   return data;
@@ -23,7 +25,7 @@ export async function createCustomer(input: {
 
 export async function updateCustomer(
   id: string,
-  input: Partial<{ name: string; phone: string; email: string; address: string }>
+  input: Partial<{ name: string; phone: string; email: string; address: string; password: string }>
 ): Promise<Customer> {
   const { data } = await apiClient.patch<Customer>(`/customers/${id}`, input);
   return data;

@@ -106,6 +106,8 @@ export interface IncomeJob {
   id: string;
   completedAt: string;
   isWalkIn: boolean;
+  /** Done as a Full Service — counted under "Full services", not daily/booking. */
+  isFullService: boolean;
   total: number;
   tax: number;
   discount: number;
@@ -118,6 +120,7 @@ export interface IncomePayment {
   method: "CASH" | "CARD" | "BANK_TRANSFER" | "QR";
   amount: number;
   isWalkIn: boolean;
+  isFullService: boolean;
 }
 
 export interface IncomeData {
@@ -125,7 +128,7 @@ export interface IncomeData {
   to: string;
   jobs: IncomeJob[];
   payments: IncomePayment[];
-  outstanding: { walkIn: number; booking: number; invoices: number };
+  outstanding: { walkIn: number; booking: number; fullService: number; invoices: number };
   pendingVerification: { count: number; amount: number };
 }
 

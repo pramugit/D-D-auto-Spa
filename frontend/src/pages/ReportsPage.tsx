@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import * as reportsApi from "../api/reports";
 import type { DailyReportSettings, ReportSummary } from "../api/reports";
 import { apiErrorMessage } from "../api/client";
+import { useAuth } from "../hooks/useAuth";
 
 // Single-series charts in the brand red on black.
 const RED = "#e5484d";
@@ -446,6 +447,8 @@ function Alert({ show, children }: { show: boolean; children: ReactNode }) {
 
 /** Owner gets today's summary on WhatsApp at a chosen hour, automatically. */
 function DailyReportCard() {
+  // Manager can see the settings but is view-only.
+  const canChange = useAuth().user?.role === "ADMIN";
   const [s, setS] = useState<DailyReportSettings | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -523,22 +526,22 @@ function DailyReportCard() {
             </select>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button onClick={() => save(s)} disabled={busy} className="rounded-full bg-red-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50">
+            {canChange && <button onClick={() => save(s)} disabled={busy} className="rounded-full bg-red-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50">
               Save
-            </button>
+            </button>}
             <button
               onClick={() => reportsApi.previewDailyReport().then(setPreview).catch((err) => setMsg({ ok: false, text: apiErrorMessage(err) }))}
               className="rounded-full px-4 py-1.5 text-xs font-medium text-neutral-300 ring-1 ring-neutral-700 hover:bg-neutral-900"
             >
               Preview
             </button>
-            <button
+            {canChange && <button
               onClick={sendNow}
               disabled={busy || !s.whatsappNumber}
               className="rounded-full px-4 py-1.5 text-xs font-medium text-neutral-300 ring-1 ring-neutral-700 hover:bg-neutral-900 disabled:opacity-40"
             >
               Send now
-            </button>
+            </button>}
           </div>
           {s.lastSentDate && <div className="text-xs text-neutral-500">Last sent: {s.lastSentDate}</div>}
           {msg && <div className={`text-xs ${msg.ok ? "text-green-400" : "text-red-400"}`}>{msg.text}</div>}

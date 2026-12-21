@@ -29,6 +29,21 @@ export function validateName(raw: string): string | null {
   return null;
 }
 
+/** Vehicle model: letters, numbers, spaces and symbols — anything but < and >. Mirrors backend vehicleModelField. */
+const VEHICLE_MODEL_CHARSET = /^[^<>\p{C}]+$/u;
+
+export function formatVehicleModel(raw: string): string {
+  return raw.trim().replace(/\s+/g, " ");
+}
+
+export function validateVehicleModel(raw: string): string | null {
+  const trimmed = formatVehicleModel(raw);
+  if (trimmed.length === 0) return "Required";
+  if (trimmed.length > 60) return "Must be 60 characters or fewer";
+  if (!VEHICLE_MODEL_CHARSET.test(trimmed)) return "Can't contain < or >";
+  return null;
+}
+
 export function validatePhone(raw: string): string | null {
   const trimmed = raw.trim();
   if (!PHONE_CHARSET.test(trimmed)) return "Only digits, spaces, +, and - are allowed";

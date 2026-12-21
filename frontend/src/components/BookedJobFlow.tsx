@@ -700,7 +700,7 @@ function ExtraWorkForm({
         ))}
       </select>
       <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="What did you find? e.g. brake pad worn out" className={input} />
-      <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="Price (Rs.)" className={input} />
+      <input value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="Price (Rs.)" className={input} />
       <div className="flex items-center gap-3 text-sm">
         <label className={btnGhost + " cursor-pointer"}>
           {uploading ? "Uploading…" : photoUrl ? "Change photo" : "📷 Add photo"}

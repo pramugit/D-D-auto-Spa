@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "../utils/prisma";
 import { signToken } from "../utils/jwt";
 import { AppError } from "../utils/AppError";
+import { assertEmailNotStaff } from "../utils/accountEmail";
 
 export async function registerCustomer(input: {
   name: string;
@@ -10,6 +11,8 @@ export async function registerCustomer(input: {
   password: string;
   address?: string;
 }) {
+  // One email = one login: a staff account's email can't sign up as a customer.
+  await assertEmailNotStaff(input.email);
   const existing = await prisma.customer.findUnique({ where: { email: input.email } });
 
   const passwordHash = await bcrypt.hash(input.password, 10);

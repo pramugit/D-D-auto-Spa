@@ -113,7 +113,7 @@ export function PayrollPage() {
             )}
           </div>
         </div>
-        <div className="relative mt-5 flex flex-wrap gap-3">
+        <div className="relative mt-5 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
           {[
             ["Net payroll", money(totalNet)],
             ["Paid", money(paidNet)],
@@ -181,7 +181,15 @@ export function PayrollPage() {
                     <td className={`px-3 py-3 text-right ${r.lateDays ? "text-yellow-400" : "text-neutral-500"}`}>{r.lateDays}</td>
                     <td className={`px-3 py-3 text-right ${Number(r.unpaidDays) ? "text-red-400" : "text-neutral-500"}`}>{Number(r.unpaidDays)}</td>
                     <td className="px-3 py-3 text-right text-neutral-300">{Number(r.overtimeHours)}</td>
-                    <td className="px-3 py-3 text-right text-neutral-300">{money(r.baseSalary)}</td>
+                    <td className="px-3 py-3 text-right text-neutral-300">
+                      {money(r.baseSalary)}
+                      {r.payType === "DAILY" && r.dailyRate && (
+                        <div className="text-[10px] text-amber-400">Daily · {money(r.dailyRate)}/day</div>
+                      )}
+                      {r.payType === "WEEKLY" && r.weeklyRate && (
+                        <div className="text-[10px] text-sky-400">Weekly · {money(r.weeklyRate)}/week</div>
+                      )}
+                    </td>
                     <td className="px-3 py-3 text-right text-green-400">{Number(r.overtimePay) ? money(r.overtimePay) : "—"}</td>
                     <td className="px-3 py-3 text-right text-red-400">{Number(r.absenceDeduction) ? money(r.absenceDeduction) : "—"}</td>
                     <td
@@ -276,11 +284,11 @@ function AdjustModal({ r, onClose, onSaved }: { r: SalaryPayment; onClose: () =>
         <div className="grid grid-cols-2 gap-3">
           <label className="text-xs text-neutral-400">
             Bonus / allowance (Rs.)
-            <input type="number" min={0} step="0.01" value={bonus} onChange={(e) => setBonus(e.target.value)} className={cls} />
+            <input type="number" min={0} step="1" value={bonus} onChange={(e) => setBonus(e.target.value)} className={cls} />
           </label>
           <label className="text-xs text-neutral-400">
             Other deductions (Rs.)
-            <input type="number" min={0} step="0.01" value={other} onChange={(e) => setOther(e.target.value)} className={cls} />
+            <input type="number" min={0} step="1" value={other} onChange={(e) => setOther(e.target.value)} className={cls} />
           </label>
         </div>
         <label className="block text-xs text-neutral-400">
@@ -300,7 +308,7 @@ function AdjustModal({ r, onClose, onSaved }: { r: SalaryPayment; onClose: () =>
 }
 
 /** Printable payslip (prints just the slip — see .no-print rules). */
-function PayslipModal({ r, month, onClose }: { r: SalaryPayment; month: string; onClose: () => void }) {
+export function PayslipModal({ r, month, onClose }: { r: SalaryPayment; month: string; onClose: () => void }) {
   const line = (label: string, value: string, tone?: "plus" | "minus") => (
     <div className="flex justify-between py-1">
       <span className="text-slate-600">{label}</span>
@@ -352,7 +360,14 @@ function PayslipModal({ r, month, onClose }: { r: SalaryPayment; month: string; 
           </div>
         </div>
         <div className="divide-y divide-slate-100">
-          {line("Basic salary", money(r.baseSalary))}
+          {r.payType === "DAILY" && r.dailyRate
+            ? line(
+                `Daily wage (${r.daysPresent + Number(r.paidLeaveDays)} days × ${money(r.dailyRate)})`,
+                money(r.baseSalary)
+              )
+            : r.payType === "WEEKLY" && r.weeklyRate
+              ? line(`Weekly wage (${money(r.weeklyRate)}/week ÷ 6 × ${r.workingDays} working days)`, money(r.baseSalary))
+              : line("Basic salary", money(r.baseSalary))}
           {Number(r.overtimePay) > 0 && line("Overtime (1.5×)", `+ ${money(r.overtimePay)}`, "plus")}
           {Number(r.bonus) > 0 && line("Bonus / allowance", `+ ${money(r.bonus)}`, "plus")}
           {Number(r.absenceDeduction) > 0 && line(`Unpaid days (${Number(r.unpaidDays)})`, `− ${money(r.absenceDeduction)}`, "minus")}

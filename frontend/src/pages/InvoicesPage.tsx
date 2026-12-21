@@ -21,12 +21,13 @@ export function InvoicesPage() {
 function InvoiceList() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [filter, setFilter] = useState<string>("ALL");
+  const [fullOnly, setFullOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function load() {
     setError(null);
     try {
-      const data = await billingApi.listInvoices(filter === "ALL" ? undefined : filter);
+      const data = await billingApi.listInvoices(filter === "ALL" ? undefined : filter, fullOnly ? "full-service" : undefined);
       setInvoices(data);
     } catch (err) {
       setError(apiErrorMessage(err));
@@ -36,7 +37,7 @@ function InvoiceList() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter]);
+  }, [filter, fullOnly]);
 
   const pendingCount = invoices.filter((i) =>
     i.payments?.some((p) => p.status === "PENDING_VERIFICATION")
@@ -55,7 +56,7 @@ function InvoiceList() {
           {pendingCount} invoice{pendingCount === 1 ? "" : "s"} with a payment awaiting verification.
         </div>
       )}
-      <div className="mb-4 flex gap-2">
+      <div className="mb-4 flex flex-wrap gap-2">
         {["ALL", "UNPAID", "PARTIALLY_PAID", "PAID"].map((s) => (
           <button
             key={s}
@@ -67,6 +68,14 @@ function InvoiceList() {
             {s.replace(/_/g, " ")}
           </button>
         ))}
+        <button
+          onClick={() => setFullOnly((v) => !v)}
+          className={`rounded-full px-3 py-1 text-xs font-medium ring-1 sm:ml-2 ${
+            fullOnly ? "bg-red-600 text-white ring-red-600" : "bg-neutral-900 text-neutral-300 ring-neutral-700 hover:text-white"
+          }`}
+        >
+          Full services only
+        </button>
       </div>
 
       {error && <div className="mb-4 rounded-md bg-red-950 px-3 py-2 text-sm text-red-600">{error}</div>}
@@ -96,7 +105,18 @@ function InvoiceList() {
                 return (
                   <tr key={inv.id} className="border-t border-neutral-800">
                     <td className="px-4 py-2 text-white">{inv.jobCard?.booking.customer?.name}</td>
-                    <td className="px-4 py-2 text-neutral-300">{inv.jobCard?.booking.vehicle?.plateNumber}</td>
+                    <td className="px-4 py-2 text-neutral-300">
+                      {inv.jobCard?.booking.vehicle?.plateNumber}
+                      {inv.jobCard?.booking.fullServiceRecord && (
+                        <Link
+                          to={`/full-services?record=${inv.jobCard.booking.fullServiceRecord.id}`}
+                          className="ml-2 rounded-full bg-red-950 px-2 py-0.5 text-[11px] font-medium text-red-300 ring-1 ring-red-900 hover:text-white"
+                          title="Open the full service record"
+                        >
+                          Full Service
+                        </Link>
+                      )}
+                    </td>
                     <td className="px-4 py-2 text-neutral-300">{formatMoney(inv.total)}</td>
                     <td className="px-4 py-2">
                       <StatusBadge status={inv.status} />
@@ -128,7 +148,7 @@ function InvoiceDetail({ id }: { id: string }) {
   // Deliberately stricter than invoicesPayments.edit (which includes
   // RECEPTIONIST) — verifying a bank transfer is a fraud-prevention
   // checkpoint, matching PATCH /payments/:id/verify's own explicit rule.
-  const canVerify = user && ["ADMIN", "MANAGER"].includes(user.role);
+  const canVerify = user && canEdit(user.role, "invoicesPayments");
   // Recording a walk-in/in-person cash or card payment (the front-desk
   // counterpart to a customer's own bank-transfer submission) is ordinary
   // Invoices & Payments edit access, same role set as the section itself.
@@ -183,6 +203,15 @@ function InvoiceDetail({ id }: { id: string }) {
       </Link>
 
       {notice && <div className="no-print mb-4 rounded-md bg-red-950 px-3 py-2 text-sm text-red-400">{notice}</div>}
+
+      {invoice.jobCard?.booking.fullServiceRecord && (
+        <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md bg-neutral-900 px-3 py-2 text-sm ring-1 ring-neutral-800">
+          <span className="text-neutral-300">This bill is for a full service.</span>
+          <Link to={`/full-services?record=${invoice.jobCard.booking.fullServiceRecord.id}`} className="font-medium text-white hover:underline">
+            Open service record →
+          </Link>
+        </div>
+      )}
 
       <div className="no-print mb-3 flex justify-end">
         <PrintInvoiceButton />
@@ -319,7 +348,7 @@ function BankAccountsSection() {
   // Deliberately stricter than invoicesPayments.edit (which includes
   // RECEPTIONIST) — managing where customer money gets sent is a
   // fraud-prevention checkpoint, matching the backend's own explicit rule.
-  const canManage = user && ["ADMIN", "MANAGER"].includes(user.role);
+  const canManage = user && canEdit(user.role, "invoicesPayments");
 
   async function load() {
     setError(null);

@@ -57,6 +57,9 @@ export interface StaffProfile {
   user: StaffUser;
   summary: MonthStats & { days: DaySummary[] };
   payEstimate: {
+    payType: "MONTHLY" | "WEEKLY" | "DAILY";
+    paidDays: number | null;
+    basePay: number;
     dailyRate: number;
     hourlyRate: number;
     absenceDeduction: number;

@@ -4,11 +4,14 @@ import * as reportsApi from "../api/reports";
 import type { IncomeData, IncomeJob } from "../api/reports";
 import { apiErrorMessage } from "../api/client";
 
-// Two-series categorical palette (validated on the #171717 dark surface:
-// CVD ΔE 26.8, normal-vision ΔE 31.8, both ≥ 3:1). Colour follows the
-// entity — Daily Jobs is always blue, Bookings always orange.
+// Three-series categorical palette, slots 1–3 in fixed order (validated on
+// the #171717 dark surface, all pairs: CVD ΔE ≥ 9.4, normal-vision ΔE ≥ 20.9,
+// all ≥ 3:1). Colour follows the entity — Daily Jobs is always blue,
+// Bookings always orange, Full Services always aqua.
 const DAILY_COLOR = "#3987e5";
 const BOOKING_COLOR = "#d95926";
+const FULL_COLOR = "#199e70";
+const SERIES_LABEL: Record<string, string> = { daily: "Daily jobs", booking: "Bookings", full: "Full services" };
 const SURFACE = "#171717";
 const GRID = "#2a2a2a";
 const AXIS = "#9a9a9a";
@@ -93,7 +96,8 @@ function sum(jobs: IncomeJob[], pick: (j: IncomeJob) => number) {
 
 /**
  * Income dashboard at the top of Invoices & Payments: income from
- * completed Daily Jobs (walk-ins) and completed Bookings, side by side,
+ * completed Full Services, Daily Jobs (walk-ins) and Bookings, side by side
+ * (a full service counts only under Full Services, however it came in),
  * for today / this month / 3, 6 and 12 months — plus collections by
  * payment method, outstanding balances, discounts/tax, and top earners.
  */
@@ -129,31 +133,34 @@ export function IncomeDashboard() {
 
   const stats = useMemo(() => {
     if (!data) return null;
-    const daily = data.jobs.filter((j) => j.isWalkIn);
-    const booking = data.jobs.filter((j) => !j.isWalkIn);
+    const full = data.jobs.filter((j) => j.isFullService);
+    const daily = data.jobs.filter((j) => !j.isFullService && j.isWalkIn);
+    const booking = data.jobs.filter((j) => !j.isFullService && !j.isWalkIn);
+    const fullIncome = sum(full, (j) => j.total);
     const dailyIncome = sum(daily, (j) => j.total);
     const bookingIncome = sum(booking, (j) => j.total);
-    const total = dailyIncome + bookingIncome;
+    const total = fullIncome + dailyIncome + bookingIncome;
     const prevTotal = prev ? sum(prev.jobs, (j) => j.total) : 0;
 
     // Time series, every bucket present (zeros included) so gaps read as gaps.
-    const series: { label: string; daily: number; booking: number }[] = [];
+    const series: { label: string; daily: number; booking: number; full: number }[] = [];
     const index = new Map<number, number>();
     for (let b = bucketStart(range.from, range.bucket); b < range.to; b = nextBucket(b, range.bucket)) {
       index.set(b.getTime(), series.length);
-      series.push({ label: bucketLabel(b, range.bucket), daily: 0, booking: 0 });
+      series.push({ label: bucketLabel(b, range.bucket), daily: 0, booking: 0, full: 0 });
     }
     for (const j of data.jobs) {
       const i = index.get(bucketStart(new Date(j.completedAt), range.bucket).getTime());
       if (i === undefined) continue;
-      if (j.isWalkIn) series[i].daily += j.total;
+      if (j.isFullService) series[i].full += j.total;
+      else if (j.isWalkIn) series[i].daily += j.total;
       else series[i].booking += j.total;
     }
     // "Today" — trim the empty night hours at both ends (keep 08:00–18:00).
     let chart = series;
     if (range.bucket === "hour") {
-      const first = Math.min(8, ...series.flatMap((p, i) => (p.daily || p.booking ? [i] : [])));
-      const last = Math.max(18, ...series.flatMap((p, i) => (p.daily || p.booking ? [i] : [])));
+      const first = Math.min(8, ...series.flatMap((p, i) => (p.daily || p.booking || p.full ? [i] : [])));
+      const last = Math.max(18, ...series.flatMap((p, i) => (p.daily || p.booking || p.full ? [i] : [])));
       chart = series.slice(first, last + 1);
     }
 
@@ -177,6 +184,7 @@ export function IncomeDashboard() {
     return {
       daily: { income: dailyIncome, count: daily.length, avg: daily.length ? dailyIncome / daily.length : 0 },
       booking: { income: bookingIncome, count: booking.length, avg: booking.length ? bookingIncome / booking.length : 0 },
+      full: { income: fullIncome, count: full.length, avg: full.length ? fullIncome / full.length : 0 },
       total,
       change: prevTotal > 0 ? ((total - prevTotal) / prevTotal) * 100 : null,
       prevTotal,
@@ -224,7 +232,7 @@ export function IncomeDashboard() {
       {stats && (
         <>
           {/* KPI tiles */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <Tile label="Total income" value={money(stats.total)}>
               {stats.change === null ? (
                 <span className="text-neutral-500">no income in the previous period</span>
@@ -243,8 +251,12 @@ export function IncomeDashboard() {
               {stats.booking.count} completed · avg {money(Math.round(stats.booking.avg))}
               {stats.total > 0 && <> · {Math.round((stats.booking.income / stats.total) * 100)}%</>}
             </Tile>
-            <Tile label="Jobs completed" value={String(stats.daily.count + stats.booking.count)}>
-              {stats.daily.count} daily · {stats.booking.count} booking
+            <Tile label="Full services income" swatch={FULL_COLOR} value={money(stats.full.income)}>
+              {stats.full.count} completed · avg {money(Math.round(stats.full.avg))}
+              {stats.total > 0 && <> · {Math.round((stats.full.income / stats.total) * 100)}%</>}
+            </Tile>
+            <Tile label="Jobs completed" value={String(stats.daily.count + stats.booking.count + stats.full.count)}>
+              {stats.daily.count} daily · {stats.booking.count} booking · {stats.full.count} full service
             </Tile>
           </div>
 
@@ -255,6 +267,7 @@ export function IncomeDashboard() {
               <div className="flex items-center gap-4 text-xs text-neutral-300">
                 <Legend color={DAILY_COLOR} label="Daily jobs" />
                 <Legend color={BOOKING_COLOR} label="Bookings" />
+                <Legend color={FULL_COLOR} label="Full services" />
                 <button onClick={() => setShowTable((s) => !s)} className="text-neutral-500 underline hover:text-neutral-300">
                   {showTable ? "Show chart" : "Show table"}
                 </button>
@@ -268,6 +281,7 @@ export function IncomeDashboard() {
                       <th className="py-1">Period</th>
                       <th className="py-1 text-right">Daily jobs</th>
                       <th className="py-1 text-right">Bookings</th>
+                      <th className="py-1 text-right">Full services</th>
                       <th className="py-1 text-right">Total</th>
                     </tr>
                   </thead>
@@ -277,7 +291,8 @@ export function IncomeDashboard() {
                         <td className="py-1">{r.label}</td>
                         <td className="py-1 text-right">{money(r.daily)}</td>
                         <td className="py-1 text-right">{money(r.booking)}</td>
-                        <td className="py-1 text-right text-white">{money(r.daily + r.booking)}</td>
+                        <td className="py-1 text-right">{money(r.full)}</td>
+                        <td className="py-1 text-right text-white">{money(r.daily + r.booking + r.full)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -302,13 +317,14 @@ export function IncomeDashboard() {
                       // Text stays in ink colours; the legend swatches carry series identity.
                       itemStyle={{ color: "#f5f5f5" }}
                       labelStyle={{ color: "#9a9a9a" }}
-                      itemSorter={(item) => (item.dataKey === "daily" ? 0 : 1)}
-                      formatter={(v, name) => [money(Number(v)), name === "daily" ? "Daily jobs" : "Bookings"]}
+                      itemSorter={(item) => ["daily", "booking", "full"].indexOf(String(item.dataKey))}
+                      formatter={(v, name) => [money(Number(v)), SERIES_LABEL[String(name)] ?? String(name)]}
                     />
                     {/* Stacked: bottom segment flat, top segment carries the rounded end;
                         the surface-coloured stroke gives the 2px gap between segments. */}
                     <Bar dataKey="daily" stackId="i" fill={DAILY_COLOR} stroke={SURFACE} strokeWidth={1} maxBarSize={36} />
-                    <Bar dataKey="booking" stackId="i" fill={BOOKING_COLOR} stroke={SURFACE} strokeWidth={1} radius={[4, 4, 0, 0]} maxBarSize={36} />
+                    <Bar dataKey="booking" stackId="i" fill={BOOKING_COLOR} stroke={SURFACE} strokeWidth={1} maxBarSize={36} />
+                    <Bar dataKey="full" stackId="i" fill={FULL_COLOR} stroke={SURFACE} strokeWidth={1} radius={[4, 4, 0, 0]} maxBarSize={36} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -341,8 +357,8 @@ export function IncomeDashboard() {
               <dl className="space-y-2 text-sm">
                 <Row
                   label="Outstanding (unpaid invoices, all time)"
-                  value={money(data!.outstanding.walkIn + data!.outstanding.booking)}
-                  hint={`${data!.outstanding.invoices} invoice(s) · daily ${money(data!.outstanding.walkIn)} · booking ${money(data!.outstanding.booking)}`}
+                  value={money(data!.outstanding.walkIn + data!.outstanding.booking + data!.outstanding.fullService)}
+                  hint={`${data!.outstanding.invoices} invoice(s) · daily ${money(data!.outstanding.walkIn)} · booking ${money(data!.outstanding.booking)} · full service ${money(data!.outstanding.fullService)}`}
                 />
                 <Row
                   label="Bank transfers awaiting verification"

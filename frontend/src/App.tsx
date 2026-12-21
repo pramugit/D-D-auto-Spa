@@ -1,4 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { DemoLoginPage } from "./pages/DemoLoginPage";
+import DemoBadge from "./components/demo/DemoBadge";
+import DemoWatermark from "./components/demo/DemoWatermark";
 import { AuthProvider } from "./context/AuthContext";
 import { CustomerAuthProvider } from "./context/CustomerAuthContext";
 import { ProtectedRoute } from "./components/ProtectedRoute";
@@ -7,9 +10,11 @@ import { AppLayout } from "./components/AppLayout";
 import { PortalLayout } from "./components/PortalLayout";
 import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
+import { STAFF_LOGIN_PATH } from "./config/portals";
 import { CustomersPage } from "./pages/CustomersPage";
 import { CustomerDetailPage } from "./pages/CustomerDetailPage";
 import { CatalogPage } from "./pages/CatalogPage";
+import { FullServicesPage } from "./pages/FullServicesPage";
 import { BookingsPage } from "./pages/BookingsPage";
 import { JobBoardPage } from "./pages/JobBoardPage";
 import { DailyJobsPage } from "./pages/DailyJobsPage";
@@ -26,6 +31,7 @@ import { AttendancePage } from "./pages/AttendancePage";
 import { AttendanceKioskPage } from "./pages/AttendanceKioskPage";
 import { InspectionApprovalPage } from "./pages/InspectionApprovalPage";
 import { PayrollPage } from "./pages/PayrollPage";
+import { MySalaryPage } from "./pages/MySalaryPage";
 import { PortalLoginPage } from "./pages/portal/PortalLoginPage";
 import { PortalBookPage } from "./pages/portal/PortalBookPage";
 import { PortalBookingsPage } from "./pages/portal/PortalBookingsPage";
@@ -51,9 +57,11 @@ function App() {
           <Routes>
             {/* ---- Public marketing landing ---- */}
             <Route path="/" element={<LandingPage />} />
+            {/* Live demo role picker (only does anything when the server runs in DEMO_MODE). */}
+            <Route path="/demo" element={<DemoLoginPage />} />
 
             {/* ---- Staff / admin dashboard ---- */}
-            <Route path="/staff-portal/login" element={<LoginPage />} />
+            <Route path={STAFF_LOGIN_PATH} element={<LoginPage />} />
             {/* Customer's damage-inspection approval link — public, no login (token in the URL). */}
             <Route path="/inspection/:token" element={<InspectionApprovalPage />} />
             {/* Shared-device clock-in kiosk — deliberately outside AppLayout
@@ -61,7 +69,7 @@ function App() {
             <Route
               path="/attendance/kiosk"
               element={
-                <ProtectedRoute roles={["ADMIN", "MANAGER"]}>
+                <ProtectedRoute roles={["ADMIN"]}>
                   <AttendanceKioskPage />
                 </ProtectedRoute>
               }
@@ -81,19 +89,47 @@ function App() {
                   </ProtectedRoute>
                 }
               />
-              <Route path="/job-board" element={<JobBoardPage />} />
+              <Route
+                path="/job-board"
+                element={
+                  <ProtectedRoute roles={PERMISSIONS.jobBoard.view}>
+                    <JobBoardPage />
+                  </ProtectedRoute>
+                }
+              />
               {/* Canonical job-card hub route — every link in the app points
                   here now (Bookings, Job Board/Daily Jobs cards, Ops
                   Dashboard, Job Notifications). */}
-              <Route path="/job-board/:id" element={<JobCardDetailPage />} />
-              <Route path="/daily-jobs" element={<DailyJobsPage />} />
+              <Route
+                path="/job-board/:id"
+                element={
+                  <ProtectedRoute roles={PERMISSIONS.jobBoard.view}>
+                    <JobCardDetailPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/daily-jobs"
+                element={
+                  <ProtectedRoute roles={PERMISSIONS.jobBoard.view}>
+                    <DailyJobsPage />
+                  </ProtectedRoute>
+                }
+              />
               {/* No separate job-cards list page — this path shows the exact
                   same Booking Job Board Kanban as /job-board (same
                   component), so a bare "/job-cards" visit lands on a working,
                   fully-featured page instead of falling through to the "*"
                   route (which would bounce a logged-in staff member out to
                   the public landing page). */}
-              <Route path="/job-cards" element={<JobBoardPage />} />
+              <Route
+                path="/job-cards"
+                element={
+                  <ProtectedRoute roles={PERMISSIONS.jobBoard.view}>
+                    <JobBoardPage />
+                  </ProtectedRoute>
+                }
+              />
               <Route path="/job-cards/:id" element={<LegacyJobCardRedirect />} />
               <Route
                 path="/customers"
@@ -116,6 +152,14 @@ function App() {
                 element={
                   <ProtectedRoute roles={PERMISSIONS.serviceCatalog.view}>
                     <CatalogPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/full-services"
+                element={
+                  <ProtectedRoute roles={PERMISSIONS.serviceCatalog.view}>
+                    <FullServicesPage />
                   </ProtectedRoute>
                 }
               />
@@ -144,11 +188,11 @@ function App() {
                 }
               />
               {/* Reports isn't one of the permissions matrix's 8 sections
-                  — an explicit admin-only page, same as its backend routes. */}
+                  — an explicit admin + manager page, same as its backend routes. */}
               <Route
                 path="/reports"
                 element={
-                  <ProtectedRoute roles={["ADMIN"]}>
+                  <ProtectedRoute roles={["ADMIN", "MANAGER"]}>
                     <ReportsPage />
                   </ProtectedRoute>
                 }
@@ -209,6 +253,14 @@ function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route
+                path="/my-salary"
+                element={
+                  <ProtectedRoute roles={["TECHNICIAN"]}>
+                    <MySalaryPage />
+                  </ProtectedRoute>
+                }
+              />
             </Route>
 
             {/* ---- Customer portal ---- */}
@@ -229,6 +281,8 @@ function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          <DemoBadge />
+          <DemoWatermark />
         </CustomerAuthProvider>
       </AuthProvider>
     </BrowserRouter>

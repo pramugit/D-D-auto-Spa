@@ -39,12 +39,12 @@ interface ReviewRow extends ImportRowInput {
   include: boolean;
 }
 
-type Stage = { kind: "pick" } | { kind: "map"; headers: string[]; data: unknown[][]; fileName: string } | { kind: "scanning"; fileName: string } | { kind: "review"; source: string };
+type Stage = { kind: "pick" } | { kind: "map"; headers: string[]; data: unknown[][]; fileName: string } | { kind: "review"; source: string };
 
 /**
- * Inventory import: CSV, Excel, PDF or photo → editable review → one
+ * Inventory import: CSV or Excel → editable review → one
  * transaction. Spreadsheets are read in the browser (columns auto-matched,
- * adjustable); PDFs/photos are read on the server by Claude. Rows that match
+ * adjustable). Rows that match
  * an existing item by name receive stock into it; the rest become new items.
  */
 export function InventoryImportModal({
@@ -86,7 +86,6 @@ export function InventoryImportModal({
     setError(null);
     const name = file.name.toLowerCase();
     const isSheet = /\.(csv|xlsx|xls|ods)$/.test(name);
-    const isScan = file.type === "application/pdf" || name.endsWith(".pdf") || file.type.startsWith("image/");
     if (isSheet) {
       try {
         const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
@@ -121,29 +120,7 @@ export function InventoryImportModal({
       }
       return;
     }
-    if (isScan) {
-      setStage({ kind: "scanning", fileName: file.name });
-      try {
-        const doc = await inventoryApi.scanStockDocument(file);
-        setSupplierName(doc.supplierName ?? "");
-        setSupplierPhone(doc.supplierPhone ?? "");
-        setNote(doc.documentNote ?? `Imported from ${file.name}`);
-        if (doc.items.length === 0) {
-          setError("No items were found on that document.");
-          setStage({ kind: "pick" });
-          return;
-        }
-        toReview(
-          doc.items.map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit, unitCost: i.unitCost, category: i.category })),
-          file.name
-        );
-      } catch (err) {
-        setError(apiErrorMessage(err));
-        setStage({ kind: "pick" });
-      }
-      return;
-    }
-    setError("Use a CSV, Excel (.xlsx/.xls), PDF, or JPG/PNG photo.");
+    setError("Use a CSV or Excel (.xlsx/.xls) file.");
   }
 
   function applyMapping() {
@@ -244,12 +221,10 @@ export function InventoryImportModal({
           className={`rounded-lg border-2 border-dashed p-4 ${dragOver ? "border-red-600 bg-red-950/20" : "border-neutral-800"}`}
         >
           <p className="mb-3 text-sm text-neutral-300">Choose how to add items — or drop a file here.</p>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3">
             {[
               { label: "CSV", icon: "📄", hint: "comma-separated", acc: ".csv,text/csv" },
               { label: "Excel", icon: "📊", hint: ".xlsx / .xls", acc: ".xlsx,.xls,.ods" },
-              { label: "PDF", icon: "🧾", hint: "supplier bill", acc: ".pdf,application/pdf" },
-              { label: "Photo", icon: "📷", hint: "photo of a bill", acc: "image/*" },
             ].map((o) => (
               <button
                 key={o.label}
@@ -266,7 +241,7 @@ export function InventoryImportModal({
             ))}
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500">
-            <span>PDF and photos are read automatically — you check every row before anything is saved.</span>
+            <span>You check every row before anything is saved.</span>
             <a
               href={`data:text/csv;charset=utf-8,${encodeURIComponent(TEMPLATE)}`}
               download="inventory-template.csv"
@@ -275,14 +250,6 @@ export function InventoryImportModal({
               Download CSV template
             </a>
           </div>
-        </div>
-      )}
-
-      {stage.kind === "scanning" && (
-        <div className="py-10 text-center">
-          <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-neutral-700 border-t-red-600" />
-          <div className="text-sm text-white">Reading {stage.fileName}…</div>
-          <div className="text-xs text-neutral-500">This usually takes 10–60 seconds.</div>
         </div>
       )}
 
@@ -423,7 +390,7 @@ export function InventoryImportModal({
                       <input
                         type="number"
                         min={0}
-                        step="0.01"
+                        step="1"
                         value={r.unitCost ?? ""}
                         onChange={(e) => update(r.key, { unitCost: e.target.value === "" ? null : Number(e.target.value) })}
                         className={`${cell} w-20`}

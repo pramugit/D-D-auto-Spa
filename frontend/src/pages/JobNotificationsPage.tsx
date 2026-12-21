@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import * as jobNotificationsApi from "../api/jobNotifications";
 import type { JobNotification } from "../api/types";
 import { apiErrorMessage } from "../api/client";
+import { JOB_NOTIFICATION_META } from "../components/JobNotificationAlerts";
 
 function timeAgo(iso: string): string {
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -91,9 +92,13 @@ export function JobNotificationsPage() {
                       <span className="rounded-full bg-red-950 px-2 py-0.5 text-xs font-medium text-red-400">
                         Images Sent
                       </span>
-                    ) : (
+                    ) : n.type === "PHOTOS_OVERDUE" ? (
                       <span className="rounded-full bg-red-950 px-2 py-0.5 text-xs font-medium text-red-300">
                         ⚠ Overdue
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-neutral-800 px-2 py-0.5 text-xs font-medium text-neutral-200">
+                        {JOB_NOTIFICATION_META[n.type]?.label ?? n.type}
                       </span>
                     )}
                   </td>

@@ -11,7 +11,7 @@ router.use(authenticate);
 router.get("/", asyncHandler(controller.list));
 router.post(
   "/",
-  requireRole(["ADMIN", "MANAGER", "RECEPTIONIST"]),
+  requireRole(["ADMIN", "RECEPTIONIST"]), // manager is view-only
   validateBody(createNotificationSchema),
   asyncHandler(controller.create)
 );

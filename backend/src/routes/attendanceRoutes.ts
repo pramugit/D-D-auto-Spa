@@ -23,7 +23,7 @@ router.get("/me", asyncHandler(controller.listOwn));
 // Shared clock-in kiosk. The device itself must be logged in by an
 // ADMIN/MANAGER — otherwise anyone signed in on their own phone could
 // punch colleagues in or out by code.
-const kioskHost = requireRole(["ADMIN", "MANAGER"]);
+const kioskHost = requireRole(["ADMIN"]); // manager is view-only
 router.post("/kiosk/punch", kioskHost, validateBody(attendanceKioskPunchSchema), asyncHandler(controller.kioskPunch));
 router.post("/kiosk/exit", kioskHost, validateBody(attendanceKioskExitSchema), asyncHandler(controller.kioskVerifyExit));
 // The "see everyone's attendance" overview is the actual restricted
@@ -35,7 +35,7 @@ router.post("/kiosk/exit", kioskHost, validateBody(attendanceKioskExitSchema), a
 router.get("/", requireRole(["ADMIN", "MANAGER"]), asyncHandler(controller.listAll));
 
 // Corrections from the staff profile (missed clock-out, forgotten clock-in).
-const managers = requireRole(["ADMIN", "MANAGER"]);
+const managers = requireRole(["ADMIN"]); // manager is view-only
 router.post("/records", managers, validateBody(attendanceRecordSchema), asyncHandler(controller.addRecord));
 router.patch("/records/:id", managers, validateBody(attendanceRecordUpdateSchema), asyncHandler(controller.updateRecord));
 router.delete("/records/:id", managers, asyncHandler(controller.deleteRecord));

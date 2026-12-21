@@ -14,3 +14,6 @@ backups/
 /damage inspection .mp4
 /3D vehicle models GLB/
 /mokups/
+
+# Live demo secrets
+.env.demo

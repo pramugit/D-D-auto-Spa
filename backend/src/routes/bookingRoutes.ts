@@ -24,7 +24,9 @@ const router = Router();
 // not exclusively the Bookings section — see bookingService.ts's
 // TRANSITION_REQUIRES_ROLE for the finer per-destination-status rules
 // layered on top of this broad gate.
-const staffOnly = requireRole(["ADMIN", "MANAGER", "RECEPTIONIST", "TECHNICIAN"]);
+// Staff who can act on bookings (status changes, claiming). MANAGER is
+// left out: managers are view-only.
+const staffOnly = requireRole(["ADMIN", "RECEPTIONIST", "TECHNICIAN"]);
 const canCreateForCustomer = requireSection("bookings", "edit");
 
 router.use(authenticate);
@@ -37,7 +39,7 @@ router.get("/attention", staffOnly, asyncHandler(controller.attention));
 router.get("/schedule/settings", asyncHandler(controller.scheduleSettings));
 router.put(
   "/schedule/settings",
-  requireRole(["ADMIN", "MANAGER"]),
+  requireRole(["ADMIN"]), // manager is view-only
   validateBody(scheduleSettingsSchema),
   asyncHandler(controller.saveScheduleSettings)
 );
@@ -91,8 +93,12 @@ router.post("/:id/accept-time", requireCustomer, asyncHandler(controller.acceptT
 router.post("/:id/ask-another-time", requireCustomer, validateBody(askAnotherTimeSchema), asyncHandler(controller.askAnotherTime));
 
 // Customer self-service cancellation — ownership + allowed-transition
-// checks happen in the controller/service, so no role gate here.
-router.patch("/:id/cancel", asyncHandler(controller.cancel));
+// checks happen in the controller/service. Staff need Bookings edit access.
+router.patch(
+  "/:id/cancel",
+  (req, res, next) => (req.user?.type === "customer" ? next() : requireSection("bookings", "edit")(req, res, next)),
+  asyncHandler(controller.cancel)
+);
 
 // Move to a new time — staff with Bookings edit access, or the customer
 // (ownership + change window checked in the service).

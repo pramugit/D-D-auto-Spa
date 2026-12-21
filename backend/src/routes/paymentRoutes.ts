@@ -8,13 +8,11 @@ import { asyncHandler } from "../middleware/errorHandler";
 const router = Router();
 
 router.use(authenticate);
-// Deliberately stricter than invoicesPayments.edit (which includes
-// RECEPTIONIST) — verifying a bank transfer is a fraud-prevention
-// checkpoint, not general invoice/payment handling, so it stays its own
-// explicit rule rather than deriving from the section matrix.
+// Verifying a bank transfer is part of Invoices & Payments — reception has
+// full access to that section, so they can verify too. Manager is view-only.
 router.patch(
   "/:id/verify",
-  requireRole(["ADMIN", "MANAGER"]),
+  requireRole(["ADMIN", "RECEPTIONIST"]),
   validateBody(verifyPaymentSchema),
   asyncHandler(controller.verifyPayment)
 );

@@ -1,4 +1,4 @@
-import { formatMinutes, packageMinutes } from "../utils/duration";
+import { formatMinutes, packageMinutes, serviceMinutes } from "../utils/duration";
 import { VEHICLE_TYPES, formatMileage, vehicleTypeLabel } from "../config/vehicleTypes";
 import { forwardRef, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -22,7 +22,7 @@ import type {
 import { apiErrorMessage } from "../api/client";
 import { DailyFlowStep } from "./DailyFlowStep";
 import { DamageInspectionDiagram, type NewMarkingDraft } from "./DamageInspectionDiagram";
-import { EmailField, MileageField, NameField, PhoneField, PlateNumberField, mileageValue } from "./FormFields";
+import { EmailField, MileageField, NameField, VehicleModelField, PhoneField, PlateNumberField, mileageValue } from "./FormFields";
 
 
 /** 0 Register · 1 Technicians · 2 Inspection · 3 Services/Packages · 4 Create job card */
@@ -192,14 +192,17 @@ export const DailyJobIntake = forwardRef<
     chosenPackages.reduce((sum, p) => sum + Number(p.discountedPrice), 0);
   // Same time rules as the schedule: services + packages + repair offers marked at inspection.
   const workMinutes =
-    chosenServices.reduce((sum, s) => sum + s.durationMinutes, 0) + chosenPackages.reduce((sum, p) => sum + packageMinutes(p), 0);
+    chosenServices.reduce((sum, s) => sum + serviceMinutes(s, vehicleType), 0) +
+    chosenPackages.reduce((sum, p) => sum + packageMinutes(p, vehicleType), 0);
   const repairMins = markings
     .filter((m) => m.isAdditionalRepairOffer)
     .reduce((sum, m) => sum + (damageTypes.find((t) => t.id === m.damageTypeId)?.repairMinutes ?? 0), 0);
+  // Full services (engine/oil) are not picked here: they're run from the
+  // Full Services page, which opens and bills their own job.
   const groups: [string, Service[]][] = [
-    ["Exterior", services.filter((s) => s.category?.name === "EXTERIOR")],
-    ["Interior", services.filter((s) => s.category?.name === "INTERIOR")],
-    ["Other", services.filter((s) => s.category?.name !== "EXTERIOR" && s.category?.name !== "INTERIOR")],
+    ["Exterior", services.filter((s) => !s.isFullService && s.category?.name === "EXTERIOR")],
+    ["Interior", services.filter((s) => !s.isFullService && s.category?.name === "INTERIOR")],
+    ["Other", services.filter((s) => !s.isFullService && s.category?.name !== "EXTERIOR" && s.category?.name !== "INTERIOR")],
   ];
 
   function toggle(set: Set<string>, setter: (s: Set<string>) => void, id: string) {
@@ -216,11 +219,19 @@ export const DailyJobIntake = forwardRef<
         setError('Select a customer and vehicle, or press "+ Register new customer"');
         return;
       }
+      if (!mileage) {
+        setError("Enter the vehicle's mileage today");
+        return;
+      }
       setStage(1);
       return;
     }
     if (!newName.trim() || !newPhone.trim() || !newMake.trim() || !newModel.trim() || !newPlateNumber.trim()) {
       setError("Fill in the customer's name, phone, and the vehicle's make, model, and plate number");
+      return;
+    }
+    if (!mileage) {
+      setError("Enter the vehicle's mileage now");
       return;
     }
     setSaving(true);
@@ -279,6 +290,10 @@ export const DailyJobIntake = forwardRef<
     setError(null);
     if (!customerId || !vehicleId) {
       setError("Go back to step 1 and choose the customer's vehicle");
+      return;
+    }
+    if (!mileage) {
+      setError("Go back to step 1 and enter the vehicle's mileage");
       return;
     }
     setSaving(true);
@@ -474,7 +489,7 @@ export const DailyJobIntake = forwardRef<
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <PlateNumberField label="Plate number" required value={newPlateNumber} onChange={setNewPlateNumber} />
                   <NameField label="Make" required value={newMake} onChange={setNewMake} />
-                  <NameField label="Model" required value={newModel} onChange={setNewModel} />
+                  <VehicleModelField label="Model" required value={newModel} onChange={setNewModel} />
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
@@ -512,7 +527,7 @@ export const DailyJobIntake = forwardRef<
                   </div>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <MileageField label="Mileage now (optional)" value={mileage} onChange={setMileage} />
+                  <MileageField label="Mileage now" required value={mileage} onChange={setMileage} />
                 </div>
               </div>
             ) : (
@@ -601,7 +616,7 @@ export const DailyJobIntake = forwardRef<
                 </div>
                 {vehicleId && (
                   <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-3">
-                    <MileageField label="Mileage today (optional)" value={mileage} onChange={setMileage} />
+                    <MileageField label="Mileage today" required value={mileage} onChange={setMileage} />
                     <p className="pb-2 text-xs text-neutral-500 sm:col-span-2">
                       {selectedVehicle?.mileage != null
                         ? `Last recorded: ${formatMileage(selectedVehicle.mileage)}`
@@ -794,7 +809,15 @@ export const DailyJobIntake = forwardRef<
                 </div>
               </>
             )}
-            <div className="mb-2 text-xs font-semibold uppercase text-neutral-500">Single services</div>
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+              <div className="text-xs font-semibold uppercase text-neutral-500">Single services</div>
+              <div className="text-xs text-neutral-500">
+                Engine / oil full service?{" "}
+                <Link to="/full-services" className="text-neutral-300 underline hover:text-white">
+                  Start it from Full Services
+                </Link>
+              </div>
+            </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {groups
                 .filter(([title, items]) => items.length > 0 || title !== "Other")

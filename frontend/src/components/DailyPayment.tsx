@@ -6,6 +6,7 @@ import * as siteContentApi from "../api/siteContent";
 import type { BankAccount, Invoice, PaymentMethod } from "../api/types";
 import { API_URL, apiErrorMessage } from "../api/client";
 import { useAuth } from "../hooks/useAuth";
+import { canEdit } from "../config/permissions";
 
 type Tab = "CASH" | "QR" | "BANK_TRANSFER";
 
@@ -26,7 +27,7 @@ const TABS: { key: Tab; label: string }[] = [
  */
 export function DailyPayment({ invoice, canBill, onPaid }: { invoice: Invoice; canBill: boolean; onPaid: (msg: string) => void }) {
   const { user } = useAuth();
-  const canVerify = !!user && ["ADMIN", "MANAGER"].includes(user.role);
+  const canVerify = !!user && canEdit(user.role, "invoicesPayments");
   const isAdmin = user?.role === "ADMIN";
 
   const verifiedPaid = (invoice.payments ?? [])

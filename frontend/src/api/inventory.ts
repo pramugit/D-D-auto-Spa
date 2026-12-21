@@ -140,14 +140,7 @@ export const createItem = (input: InventoryItemInput) =>
 export const updateItem = (id: string, input: Partial<Omit<InventoryItemInput, "quantityInStock">>) =>
   gated(() => apiClient.patch<InventoryItem>(`/inventory-items/${id}`, input, { headers: unlockHeaders() }));
 
-// ── Import (CSV / Excel / PDF / photo) ──
-export interface ScannedDocument {
-  supplierName: string | null;
-  supplierPhone: string | null;
-  documentNote: string | null;
-  items: { name: string; quantity: number; unit: string; unitCost: number | null; category: string | null }[];
-}
-
+// ── Import (CSV / Excel) ──
 export interface ImportRowInput {
   itemId?: string | null;
   name: string;
@@ -159,18 +152,6 @@ export interface ImportRowInput {
   supplierName?: string | null;
   supplierPhone?: string | null;
 }
-
-/** PDF or photo → rows for review. Nothing is saved. */
-export const scanStockDocument = (file: File) => {
-  const form = new FormData();
-  form.append("file", file);
-  return gated(() =>
-    apiClient.post<ScannedDocument>("/inventory-items/import/scan", form, {
-      headers: { ...unlockHeaders(), "Content-Type": "multipart/form-data" },
-      timeout: 180_000,
-    })
-  );
-};
 
 export const importInventory = (rows: ImportRowInput[], note?: string) =>
   gated(() =>

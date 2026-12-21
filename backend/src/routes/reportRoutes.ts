@@ -7,23 +7,25 @@ import { validateBody } from "../middleware/validate";
 import { dailyReportSettingsSchema } from "../utils/schemas";
 
 const router = Router();
-// The original Reports page (revenue/top-services/technicians/bay-
-// utilization/repeat-customers) is its own admin-only screen, not one
-// of the permissions matrix's 8 sections — stays an explicit rule.
+// The Reports page (revenue/top-services/technicians/bay-utilization/
+// repeat-customers/daily summary) is its own admin + manager screen, not
+// one of the permissions matrix's sections — stays an explicit rule.
+const viewReports = requireRole(["ADMIN", "MANAGER"]);
+// Changing report settings / sending the daily summary is work — admin only.
 const adminOnly = requireRole(["ADMIN"]);
 const opsDashboard = requireSection("opsDashboard", "view");
 
 router.use(authenticate);
 
-router.get("/revenue", adminOnly, asyncHandler(controller.revenue));
-router.get("/top-services", adminOnly, asyncHandler(controller.topServices));
-router.get("/technicians", adminOnly, asyncHandler(controller.technicians));
-router.get("/bay-utilization", adminOnly, asyncHandler(controller.bayUtilization));
-router.get("/repeat-customers", adminOnly, asyncHandler(controller.repeatCustomers));
-router.get("/summary", adminOnly, asyncHandler(controller.reportSummary));
-router.get("/daily-settings", adminOnly, asyncHandler(controller.dailySettings));
+router.get("/revenue", viewReports, asyncHandler(controller.revenue));
+router.get("/top-services", viewReports, asyncHandler(controller.topServices));
+router.get("/technicians", viewReports, asyncHandler(controller.technicians));
+router.get("/bay-utilization", viewReports, asyncHandler(controller.bayUtilization));
+router.get("/repeat-customers", viewReports, asyncHandler(controller.repeatCustomers));
+router.get("/summary", viewReports, asyncHandler(controller.reportSummary));
+router.get("/daily-settings", viewReports, asyncHandler(controller.dailySettings));
 router.put("/daily-settings", adminOnly, validateBody(dailyReportSettingsSchema), asyncHandler(controller.saveDailySettings));
-router.get("/daily-summary/preview", adminOnly, asyncHandler(controller.dailyPreview));
+router.get("/daily-summary/preview", viewReports, asyncHandler(controller.dailyPreview));
 router.post("/daily-summary/send", adminOnly, asyncHandler(controller.dailySendNow));
 
 // These three back the Phase H Ops Dashboard, so they're gated by that

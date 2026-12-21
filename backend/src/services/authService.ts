@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "../utils/prisma";
 import { signToken } from "../utils/jwt";
 import { AppError } from "../utils/AppError";
+import { assertEmailNotACustomer } from "../utils/accountEmail";
 import type { StaffRole } from "@prisma/client";
 
 export async function registerStaff(input: {
@@ -15,6 +16,7 @@ export async function registerStaff(input: {
   if (existing) {
     throw new AppError(409, "A staff account with this email already exists");
   }
+  await assertEmailNotACustomer(input.email);
 
   const staffCount = await prisma.user.count();
   const isBootstrap = staffCount === 0;

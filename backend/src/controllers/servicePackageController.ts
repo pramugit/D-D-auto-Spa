@@ -4,7 +4,7 @@ import { AppError } from "../utils/AppError";
 
 export async function list(_req: Request, res: Response) {
   const packages = await prisma.servicePackage.findMany({
-    include: { services: { include: { service: true } } },
+    include: { services: { include: { service: { include: { pricing: true } } } } },
     orderBy: { name: "asc" },
   });
   res.json(packages);
@@ -13,7 +13,7 @@ export async function list(_req: Request, res: Response) {
 export async function get(req: Request, res: Response) {
   const pkg = await prisma.servicePackage.findUnique({
     where: { id: req.params.id },
-    include: { services: { include: { service: true } } },
+    include: { services: { include: { service: { include: { pricing: true } } } } },
   });
   if (!pkg) throw new AppError(404, "Service package not found");
   res.json(pkg);
@@ -26,7 +26,7 @@ export async function create(req: Request, res: Response) {
       ...data,
       services: { create: serviceIds.map((serviceId: string) => ({ serviceId })) },
     },
-    include: { services: { include: { service: true } } },
+    include: { services: { include: { service: { include: { pricing: true } } } } },
   });
   res.status(201).json(pkg);
 }
@@ -43,7 +43,7 @@ export async function update(req: Request, res: Response) {
     return tx.servicePackage.update({
       where: { id: req.params.id },
       data,
-      include: { services: { include: { service: true } } },
+      include: { services: { include: { service: { include: { pricing: true } } } } },
     });
   });
   res.json(pkg);

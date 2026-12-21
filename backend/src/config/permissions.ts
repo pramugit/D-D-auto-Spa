@@ -20,6 +20,10 @@ import type { StaffRole } from "@prisma/client";
  * out where it's implemented, in both frontend and backend.
  *
  * `edit` is always a subset of `view` — you can't edit what you can't see.
+ *
+ * MANAGER is view-only everywhere: they can open every section but never
+ * change anything (no MANAGER in any `edit` list, nor in the backend's
+ * hand-written write rules).
  */
 
 export type PermissionSection =
@@ -46,53 +50,53 @@ export interface SectionPermission {
 export const PERMISSIONS: Record<PermissionSection, SectionPermission> = {
   bookings: {
     label: "Bookings",
-    view: ["ADMIN", "MANAGER", "RECEPTIONIST"],
-    edit: ["ADMIN", "MANAGER", "RECEPTIONIST"],
+    view: ["ADMIN", "MANAGER"],
+    edit: ["ADMIN"],
   },
   customersVehicles: {
     label: "Customers & Vehicles",
-    view: ["ADMIN", "MANAGER", "RECEPTIONIST"],
-    edit: ["ADMIN", "MANAGER", "RECEPTIONIST"],
+    view: ["ADMIN", "MANAGER"],
+    edit: ["ADMIN"],
   },
   jobBoard: {
     label: "Booking Job Board",
-    view: ["ADMIN", "MANAGER", "TECHNICIAN", "RECEPTIONIST"],
-    edit: ["ADMIN", "MANAGER", "TECHNICIAN"], // receptionist: read-only
+    view: ["ADMIN", "MANAGER", "TECHNICIAN"], // technician: only their assigned jobs (enforced in jobCardController)
+    edit: ["ADMIN", "TECHNICIAN"],
   },
   serviceCatalog: {
     label: "Service Catalog",
     view: ["ADMIN", "MANAGER"],
-    edit: ["ADMIN", "MANAGER"],
+    edit: ["ADMIN"],
   },
   invoicesPayments: {
     label: "Invoices & Payments",
-    view: ["ADMIN", "MANAGER", "RECEPTIONIST"],
-    edit: ["ADMIN", "MANAGER", "RECEPTIONIST"],
+    view: ["ADMIN", "MANAGER", "RECEPTIONIST"], // receptionist's only section, with full access
+    edit: ["ADMIN", "RECEPTIONIST"],
   },
   inventory: {
     label: "Inventory",
-    view: ["ADMIN", "MANAGER", "TECHNICIAN"], // technician: read-only, granted by admin
-    edit: ["ADMIN", "MANAGER"],
+    view: ["ADMIN", "MANAGER"],
+    edit: ["ADMIN"],
   },
   opsDashboard: {
     label: "Ops Dashboard",
     view: ["ADMIN", "MANAGER"],
-    edit: ["ADMIN", "MANAGER"],
+    edit: ["ADMIN"],
   },
   staff: {
     label: "Staff",
-    view: ["ADMIN", "MANAGER"], // manager: read-only
+    view: ["ADMIN", "MANAGER"],
     edit: ["ADMIN"],
   },
   siteGallery: {
     label: "Website Gallery",
-    view: ["ADMIN"],
+    view: ["ADMIN", "MANAGER"],
     edit: ["ADMIN"],
   },
   jobNotifications: {
     label: "Job Notifications",
     view: ["ADMIN", "MANAGER"],
-    edit: ["ADMIN", "MANAGER"],
+    edit: ["ADMIN"],
   },
   // The damage-type catalog (name + default repair price) shown on the
   // Service Catalog page. Reading the catalog to populate a marking's
@@ -103,22 +107,20 @@ export const PERMISSIONS: Record<PermissionSection, SectionPermission> = {
   damageTypes: {
     label: "Damage Type Catalog",
     view: ["ADMIN", "MANAGER"],
-    edit: ["ADMIN", "MANAGER"],
+    edit: ["ADMIN"],
   },
-  // Every role clocks themselves in/out, so the section itself is open
-  // to all — the "see every staff member's attendance" admin/manager
-  // overview is a further carve-out enforced in attendanceRoutes.ts, not
-  // by this matrix (same pattern as the "list services" shared-utility
-  // carve-outs noted above).
+  // The Attendance page is admin/manager only. Clocking in/out itself
+  // (attendanceRoutes.ts /clock-in, /clock-out, kiosk) isn't gated by this
+  // matrix, so every role can still punch in at the kiosk.
   attendance: {
     label: "Attendance",
-    view: ["ADMIN", "MANAGER", "TECHNICIAN", "RECEPTIONIST"],
-    edit: ["ADMIN", "MANAGER", "TECHNICIAN", "RECEPTIONIST"],
+    view: ["ADMIN", "MANAGER"], // others clock in at the kiosk
+    edit: ["ADMIN"],
   },
-  // Salary figures — kept as restricted as siteGallery.
+  // Salary figures for everyone — only admin can generate/pay.
   payroll: {
     label: "Payroll",
-    view: ["ADMIN"],
+    view: ["ADMIN", "MANAGER"], // technicians see their own pay on My Salary
     edit: ["ADMIN"],
   },
 };

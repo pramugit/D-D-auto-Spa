@@ -70,7 +70,7 @@ npm install
 cp .env.example .env        # defaults already match docker-compose.yml
 npx prisma generate
 npx prisma migrate deploy   # applies the committed migration
-npm run seed                # creates demo staff, customers, catalog, bays
+npm run seed                # creates the admin account + landing content
 
 # 3. Frontend: install deps, configure env
 cd ../frontend
@@ -85,8 +85,16 @@ cd backend && npm run dev      # http://localhost:4001
 cd frontend && npm run dev     # http://localhost:5180
 ```
 
-Open **http://localhost:5180/login** for the staff dashboard, or
-**http://localhost:5180/portal/login** for the customer portal.
+The two portals have separate entry points and never link to each other:
+
+- **Staff portal**: the private path set in `frontend/.env`
+  `VITE_STAFF_PORTAL_PATH` (falls back to `/staff-portal/login`). It isn't
+  linked from anywhere, and signed-out visits to dashboard pages go to the
+  public home page, so share it only with staff.
+- **Customer portal**: **http://localhost:5180/portal/login**
+
+Both sign-in endpoints lock out after repeated wrong passwords (5 per
+account or 20 per IP in 15 minutes, see `backend/src/middleware/loginLockout.ts`).
 
 > **Ports**: the backend defaults to `4001` and the frontend to `5180`
 > (set in `backend/.env` `PORT` and `frontend/vite.config.ts` respectively)
@@ -109,20 +117,51 @@ npx prisma migrate deploy
 
 (In a normal terminal, just use `npm run prisma:migrate` as usual.)
 
-### Seeded demo accounts
+### Seeded account
 
 | Role | Email | Password |
 |---|---|---|
 | Admin | `admin@autobody.test` | `StaffPass123!` |
-| Manager | `manager@autobody.test` | `StaffPass123!` |
-| Receptionist | `reception@autobody.test` | `StaffPass123!` |
-| Technician ×3 | `tech1@autobody.test` / `tech2@autobody.test` / `tech3@autobody.test` | `StaffPass123!` |
-| Customer ×3 | `nadeesha@example.com` / `chathura@example.com` / `sanduni.w@example.com` | `CustomerPass123!` |
 
-The seed also creates a full exterior + interior service catalog priced
-across every vehicle type, one bundled service package, 2 bays, and sample
-customers with vehicles. It's safe to re-run (`npm run seed`) — it upserts
-by unique fields and skips anything that already exists.
+Change this password after first login. The seed creates only this admin
+account plus the default landing-page gallery and content — no demo staff,
+customers, catalog, or bays. Add services, bays, inventory, and staff from
+the Staff Portal. It's safe to re-run (`npm run seed`) — it upserts and
+skips anything that already exists.
+
+## Full Services workflow
+
+`/full-services` → **Service Records** runs engine/oil full services:
+
+1. **Intake & Inspection** — search a registered customer (name, phone or
+   plate); their details and vehicle fill in automatically, along with
+   the last full service's oil and notes. Record the odometer, usage pattern
+   (Daily High / Normal / Weekend-Occasional), oil type, grade, brand and
+   liters, filters, dashboard warning lights (plus an optional photo), and notes.
+   Link the record to the vehicle's booking or walk-in job. Its invoice
+   becomes the bill in the report (number, total, paid or balance due, and
+   a portal link to view and pay).
+2. **In Progress** — mechanic notes.
+3. **Quality Check** — print the 80×60 mm windshield sticker.
+4. **Ready → Completed** — hand over; the digital service report goes to
+   the customer on WhatsApp (this can be switched off per handover).
+
+Next service is **whichever comes first**, km or date
+(`backend/src/services/fullServiceService.ts`):
+
+| Oil type | Interval |  | Usage | Time limit | Reminder |
+|---|---|---|---|---|---|
+| Mineral | 3,000 km | | Daily High | 2 months | day 45 |
+| Semi-Synthetic | 5,000 km | | Normal | 6 months | month 4 |
+| Fully Synthetic | 7,000 km | | Weekend / Occasional | 6 months | 2 weeks before due |
+
+Staff can override the interval on a single record. From the second visit
+on, the system works out average daily km as
+(odometer − previous odometer) ÷ days since the previous visit, and moves
+the due date earlier if the km target will be reached before the time limit.
+A background job sends the WhatsApp reminder on the reminder date
+(9am–7pm; `FULL_SERVICE_REMINDERS_ENABLED=false` turns it off). The job
+skips any vehicle that has already come back for another full service.
 
 ## Environment variables
 
@@ -150,7 +189,7 @@ backend/
   prisma/
     schema.prisma       Full data model
     migrations/          Committed SQL migrations
-    seed.ts              Demo data seed script
+    seed.ts              Initial admin + landing content seed
   src/
     index.ts             Express app entry point
     routes/               One file per resource, wires middleware to controllers

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import * as staffApi from "../api/staff";
 import type { StaffRow } from "../api/staff";
-import type { StaffRole } from "../api/types";
+import type { PayType, StaffRole } from "../api/types";
 import { apiErrorMessage } from "../api/client";
 import { useAuth } from "../hooks/useAuth";
 import { canEdit, canView } from "../config/permissions";
@@ -43,6 +43,7 @@ export function UsersPage() {
   const [search, setSearch] = useState("");
   const [role, setRole] = useState<"" | StaffRole>("");
   const [showInactive, setShowInactive] = useState(false);
+  const [pay, setPay] = useState<"" | PayType>("");
   const [adding, setAdding] = useState(false);
   const [view, setView] = useState<"staff" | "epf">(params.get("tab") === "epf" ? "epf" : "staff");
 
@@ -68,16 +69,29 @@ export function UsersPage() {
         (s) =>
           (showInactive || s.active !== false) &&
           (!role || s.role === role) &&
+          (!pay || (s.payType ?? "MONTHLY") === pay) &&
           (!search.trim() ||
             [s.name, s.email, s.phone, s.employeeCode].some((v) => v?.toLowerCase().includes(search.trim().toLowerCase())))
       ),
-    [staff, showInactive, role, search]
+    [staff, showInactive, role, pay, search]
   );
 
   const active = staff.filter((s) => s.active !== false);
   const atWork = active.filter((s) => s.now === "CLOCKED_IN").length;
   const onLeave = active.filter((s) => s.now === "ON_LEAVE").length;
-  const payrollCost = active.reduce((sum, s) => sum + Number(s.monthlySalary ?? 0), 0);
+  const isDaily = (s: StaffRow) => s.payType === "DAILY";
+  const isWeekly = (s: StaffRow) => s.payType === "WEEKLY";
+  // Weekly wage for the month = wage ÷ 6 (Mon–Sat) × the month's working days.
+  const weeklyForMonth = (s: StaffRow) => (Number(s.weeklyRate ?? 0) / 6) * s.stats.workingDays;
+  const payrollCost = active
+    .filter((s) => !isDaily(s))
+    .reduce((sum, s) => sum + (isWeekly(s) ? weeklyForMonth(s) : Number(s.monthlySalary ?? 0)), 0);
+  const dailyStaff = active.filter(isDaily);
+  // Daily wages earned so far this month: (days present + paid leave) × rate.
+  const dailyEarned = dailyStaff.reduce(
+    (sum, s) => sum + (s.stats.daysPresent + s.stats.paidLeaveDays) * Number(s.dailyRate ?? 0),
+    0
+  );
   const isThisMonth = month === staffApi.currentMonth();
 
   return (
@@ -114,7 +128,10 @@ export function UsersPage() {
             { label: "Active staff", value: String(active.length) },
             { label: "At work now", value: String(atWork) },
             { label: "On leave today", value: String(onLeave) },
-            ...(seesPayroll ? [{ label: "Monthly salaries", value: money(payrollCost) }] : []),
+            ...(seesPayroll ? [{ label: "Monthly + weekly salaries", value: money(payrollCost) }] : []),
+            ...(seesPayroll && dailyStaff.length
+              ? [{ label: `Daily wages (${dailyStaff.length} staff)`, value: money(dailyEarned) }]
+              : []),
             { label: "Leave requests", value: String(data?.pendingLeaves ?? 0) },
           ].map((k, i) => (
             <div key={k.label} className="rounded-xl bg-white/15 px-4 py-2 ring-1 ring-white/20 backdrop-blur-sm">
@@ -130,7 +147,7 @@ export function UsersPage() {
       {error && <div className="mb-4 rounded-md bg-red-950 px-3 py-2 text-sm text-red-300 ring-1 ring-red-900">{error}</div>}
 
       {seesPayroll && (
-        <div className="mb-4 flex items-center justify-between gap-2 border-b border-neutral-800">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800">
           <div className="flex">
             {(
               [
@@ -187,6 +204,19 @@ export function UsersPage() {
             </option>
           ))}
         </select>
+        {seesPayroll && (
+          <select
+            value={pay}
+            onChange={(e) => setPay(e.target.value as "" | PayType)}
+            aria-label="Pay type"
+            className="rounded-full border border-neutral-700 bg-black px-3 py-2 text-sm text-white"
+          >
+            <option value="">All pay types</option>
+            <option value="MONTHLY">Monthly salary</option>
+            <option value="WEEKLY">Weekly wage</option>
+            <option value="DAILY">Daily wage</option>
+          </select>
+        )}
         <input
           type="month"
           value={month}
@@ -278,7 +308,36 @@ export function UsersPage() {
                     <td className="px-4 py-3 text-right text-neutral-300">{s.jobsCompleted}</td>
                     {seesPayroll && (
                       <td className="px-4 py-3 text-right text-neutral-300">
-                        {s.monthlySalary ? money(Number(s.monthlySalary)) : <span className="text-neutral-600">—</span>}
+                        {isDaily(s) ? (
+                          s.dailyRate ? (
+                            <span title={`${s.stats.daysPresent + s.stats.paidLeaveDays} paid days this month`}>
+                              {money(Number(s.dailyRate))}
+                              <span className="text-neutral-500"> /day</span>
+                              <span className="block text-[10px] text-amber-400">
+                                Daily · {money((s.stats.daysPresent + s.stats.paidLeaveDays) * Number(s.dailyRate))} earned
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-neutral-600">— /day</span>
+                          )
+                        ) : isWeekly(s) ? (
+                          s.weeklyRate ? (
+                            <span title={`${s.stats.workingDays} working days this month`}>
+                              {money(Number(s.weeklyRate))}
+                              <span className="text-neutral-500"> /week</span>
+                              <span className="block text-[10px] text-sky-400">Weekly · {money(weeklyForMonth(s))} this month</span>
+                            </span>
+                          ) : (
+                            <span className="text-neutral-600">— /week</span>
+                          )
+                        ) : s.monthlySalary ? (
+                          <>
+                            {money(Number(s.monthlySalary))}
+                            <span className="text-neutral-500"> /mo</span>
+                          </>
+                        ) : (
+                          <span className="text-neutral-600">—</span>
+                        )}
                       </td>
                     )}
                   </tr>

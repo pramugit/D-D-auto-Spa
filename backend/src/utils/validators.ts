@@ -40,6 +40,26 @@ export function nameField(minLength = 1) {
     .transform(capitalizeWords);
 }
 
+// ---- Vehicle model ----
+// Models routinely carry digits and symbols ("Prius 2", "CR-V 1.5",
+// "GT86", "C200 (W205)", "bZ4X"), so anything printable is allowed except
+// angle brackets. Case is kept exactly as typed — title-casing would turn
+// "CR-V" into "Cr-V".
+export const VEHICLE_MODEL_CHARSET = /^[^<>\p{C}]+$/u;
+
+export function vehicleModelField() {
+  return z
+    .string()
+    .transform((val) => val.trim().replace(/\s+/g, " "))
+    .pipe(
+      z
+        .string()
+        .min(1, "Model is required")
+        .max(60, "Model must be 60 characters or fewer")
+        .regex(VEHICLE_MODEL_CHARSET, "Model can't contain < or >")
+    );
+}
+
 // ---- Phone ----
 // Digits, spaces, +, - only; a sane minimum length (7 digits is the
 // shortest plausible real phone number worldwide).

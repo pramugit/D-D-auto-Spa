@@ -1,0 +1,74 @@
+# Public live demo stack (sample data, nightly reset, risky actions turned off).
+#   cp .env.demo.example .env.demo   # then fill in the secrets
+#   docker compose -f docker-compose.demo.yml --env-file .env.demo up -d --build
+# See docs/LIVE_DEMO.md.
+name: vss-demo
+
+services:
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: /api
+        VITE_STAFF_PORTAL_PATH: ${DEMO_STAFF_PORTAL_PATH:-/staff-portal/login}
+    ports:
+      - "${DEMO_WEB_PORT:-8091}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    environment:
+      DEMO_MODE: "true"
+      DEMO_RESET_HOUR: ${DEMO_RESET_HOUR:-3}
+      DEMO_TIMEZONE: Asia/Colombo
+      # Sample bookings are placed at shop hours, so the server clock must run on shop time.
+      TZ: Asia/Colombo
+      DATABASE_URL: postgresql://vss:${DEMO_DB_PASSWORD:?set DEMO_DB_PASSWORD}@db:5432/vss_demo?schema=public
+      JWT_SECRET: ${DEMO_JWT_SECRET:?set DEMO_JWT_SECRET}
+      JWT_EXPIRES_IN: 8h
+      PORT: 4001
+      CORS_ORIGIN: ${DEMO_PUBLIC_URL:-http://localhost:8091}
+      PUBLIC_BASE_URL: ${DEMO_PUBLIC_URL:-http://localhost:8091}/api
+      FRONTEND_URL: ${DEMO_PUBLIC_URL:-http://localhost:8091}
+      WEBAUTHN_ORIGIN: ${DEMO_PUBLIC_URL:-http://localhost:8091}
+      WEBAUTHN_RP_ID: ${DEMO_RP_ID:-localhost}
+      # Messaging stays unconfigured: WhatsApp and e-mail are only logged, never sent.
+      WHATSAPP_API_TOKEN: ""
+      WHATSAPP_PHONE_NUMBER_ID: ""
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      FULL_SERVICE_REMINDERS_ENABLED: "false"
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: vss
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?set DEMO_DB_PASSWORD}
+      POSTGRES_DB: vss_demo
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vss -d vss_demo"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  db:
+  uploads:

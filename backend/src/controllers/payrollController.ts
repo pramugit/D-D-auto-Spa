@@ -17,6 +17,10 @@ export async function list(req: Request, res: Response) {
   res.json(records);
 }
 
+export async function mine(req: Request, res: Response) {
+  res.json(await payrollService.listForUser(req.user!.sub));
+}
+
 export async function adjust(req: Request, res: Response) {
   res.json(await payrollService.adjust(req.params.id, req.body));
 }

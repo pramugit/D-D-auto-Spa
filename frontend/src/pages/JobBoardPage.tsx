@@ -570,6 +570,7 @@ export function JobBoardPage() {
                 <SortTh label="Amount" k="value" sort={sort} setSort={setSort} right />
                 <th className="px-3 py-2.5 font-medium">Payment</th>
                 <th className="px-3 py-2.5 font-medium">Flags</th>
+                <th className="px-3 py-2.5" />
               </tr>
             </thead>
             <tbody>
@@ -631,12 +632,21 @@ export function JobBoardPage() {
                         ))}
                       </div>
                     </td>
+                    <td className="px-3 py-2.5 text-right">
+                      <Link
+                        to={`/job-board/${j.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="whitespace-nowrap rounded-md border border-neutral-700 px-2.5 py-1 text-xs font-medium text-neutral-200 hover:bg-neutral-800"
+                      >
+                        Job card →
+                      </Link>
+                    </td>
                   </tr>
                 );
               })}
               {sortedList.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-3 py-10 text-center text-sm text-neutral-500">
+                  <td colSpan={10} className="px-3 py-10 text-center text-sm text-neutral-500">
                     No jobs match.
                   </td>
                 </tr>
@@ -874,6 +884,15 @@ function JobCardTile({
             ))}
         </div>
       )}
+
+      <Link
+        to={`/job-board/${job.id}`}
+        onClick={(e) => e.stopPropagation()}
+        draggable={false}
+        className="mt-2 block rounded-md border border-neutral-700 px-2 py-1.5 text-center text-xs font-medium text-neutral-200 hover:bg-neutral-800"
+      >
+        Job card →
+      </Link>
     </div>
   );
 }

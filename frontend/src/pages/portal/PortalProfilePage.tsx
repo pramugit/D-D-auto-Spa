@@ -5,7 +5,7 @@ import type { PortalCustomer } from "../../api/portal";
 import type { Vehicle, VehicleType } from "../../api/types";
 import { apiErrorMessage } from "../../api/client";
 import { useCustomerAuth } from "../../hooks/useCustomerAuth";
-import { NameField, PhoneField, EmailField, PlateNumberField, MileageField, mileageValue } from "../../components/FormFields";
+import { NameField, VehicleModelField, PhoneField, EmailField, PlateNumberField, MileageField, mileageValue } from "../../components/FormFields";
 
 
 export function PortalProfilePage() {
@@ -123,10 +123,12 @@ function ProfileForm({
         <PhoneField label="Phone" required value={phone} onChange={setPhone} />
         <EmailField label="Email" value={email} onChange={setEmail} />
         <div>
-          <label className="mb-1 block text-sm font-medium text-neutral-300">Address</label>
+          <label className="mb-1 block text-sm font-medium text-neutral-300">Town (optional)</label>
           <input
             value={address}
             onChange={(e) => setAddress(e.target.value)}
+            maxLength={60}
+            placeholder="Town where the vehicle is, e.g. Kandy"
             className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
           />
         </div>
@@ -283,7 +285,7 @@ function VehicleForm({
     <form onSubmit={handleSubmit} className="space-y-2 rounded-md border border-red-900 bg-red-950/50 p-3">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <NameField required value={make} onChange={setMake} placeholder="Make" />
-        <NameField required value={model} onChange={setModel} placeholder="Model" />
+        <VehicleModelField required value={model} onChange={setModel} placeholder="Model" />
         <input
           required
           type="number"
@@ -313,7 +315,7 @@ function VehicleForm({
             </option>
           ))}
         </select>
-        <MileageField value={mileage} onChange={setMileage} placeholder="Mileage (optional)" className="w-full rounded-md border border-neutral-700 px-2 py-1.5 text-sm" />
+        <MileageField required value={mileage} onChange={setMileage} placeholder="Mileage (km)" className="w-full rounded-md border border-neutral-700 px-2 py-1.5 text-sm" />
       </div>
       <div className="flex gap-2">
         <button

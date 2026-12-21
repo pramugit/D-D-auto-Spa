@@ -1,7 +1,7 @@
 import { createContext, useCallback, useMemo, useState, type ReactNode } from "react";
 import { getStoredToken, setStoredToken } from "../api/client";
 import { login as loginRequest } from "../api/auth";
-import type { StaffUser } from "../api/types";
+import type { StaffRole, StaffUser } from "../api/types";
 
 const USER_KEY = "autobody_user";
 
@@ -9,8 +9,19 @@ interface AuthContextValue {
   user: StaffUser | null;
   token: string | null;
   isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  /** With `expectedRole`, rejects (without signing in) if the account has a different role. */
+  login: (email: string, password: string, expectedRole?: StaffRole) => Promise<void>;
   logout: () => void;
+}
+
+/** Thrown by login() when the account's role isn't the one chosen on the login screen. */
+// eslint-disable-next-line react-refresh/only-export-components
+export class RoleMismatchError extends Error {
+  actualRole: StaffRole;
+  constructor(actualRole: StaffRole) {
+    super(`This is a ${actualRole.toLowerCase()} account. Choose that login instead.`);
+    this.actualRole = actualRole;
+  }
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -30,8 +41,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(getStoredToken());
   const [user, setUser] = useState<StaffUser | null>(loadStoredUser());
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string, expectedRole?: StaffRole) => {
     const result = await loginRequest(email, password);
+    if (expectedRole && result.user.role !== expectedRole) {
+      throw new RoleMismatchError(result.user.role);
+    }
     setStoredToken(result.token);
     sessionStorage.setItem(USER_KEY, JSON.stringify(result.user));
     setToken(result.token);

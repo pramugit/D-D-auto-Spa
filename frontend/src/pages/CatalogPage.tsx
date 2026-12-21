@@ -7,13 +7,21 @@ import * as damageTypesApi from "../api/damageTypes";
 import type { DamageType, Service, ServiceCategory, ServiceCategoryName, ServicePackage, VehicleType } from "../api/types";
 import { apiErrorMessage } from "../api/client";
 import { Modal } from "../components/Modal";
+import { DurationInput } from "../components/DurationInput";
 import { useAuth } from "../hooks/useAuth";
 import { canEdit } from "../config/permissions";
 import { validatePrice } from "../utils/validators";
+import { FullServiceCatalog } from "./FullServicesPage";
 
 const CATEGORY_NAMES: ServiceCategoryName[] = ["EXTERIOR", "INTERIOR"];
 
-type Tab = "services" | "packages" | "damage-types";
+type Tab = "full-services" | "services" | "packages" | "damage-types";
+const TAB_LABEL: Record<Tab, string> = {
+  "full-services": "Full Services",
+  services: "Services",
+  packages: "Packages",
+  "damage-types": "Damage Types",
+};
 
 export function CatalogPage() {
   const { user } = useAuth();
@@ -23,7 +31,8 @@ export function CatalogPage() {
   const [packages, setPackages] = useState<ServicePackage[]>([]);
   const [damageTypes, setDamageTypes] = useState<DamageType[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [showCreateService, setShowCreateService] = useState(false);
+  // null = closed; otherwise whether the new service is a full service.
+  const [showCreateService, setShowCreateService] = useState<null | { full: boolean }>(null);
   const [showCreatePackage, setShowCreatePackage] = useState(false);
   const [showCreateDamageType, setShowCreateDamageType] = useState(false);
   const [editingService, setEditingService] = useState<Service | null>(null);
@@ -53,6 +62,8 @@ export function CatalogPage() {
     load();
   }, []);
 
+  const shownServices = services.filter((s) => !!s.isFullService === (tab === "full-services"));
+
   async function ensureCategory(name: ServiceCategoryName) {
     if (categories.some((c) => c.name === name)) return;
     try {
@@ -68,9 +79,9 @@ export function CatalogPage() {
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-semibold text-white">Service Catalog</h1>
         <div className="flex gap-2">
-          {tab === "services" ? (
+          {tab === "full-services" ? null : tab === "services" ? (
             <button
-              onClick={() => setShowCreateService(true)}
+              onClick={() => setShowCreateService({ full: false })}
               className="rounded-md bg-black px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
             >
               + New Service
@@ -95,23 +106,23 @@ export function CatalogPage() {
         </div>
       </div>
 
-      <div className="mb-4 flex gap-1 border-b border-neutral-800">
-        {(["services", "packages", "damage-types"] as Tab[]).map((t) => (
+      <div className="mb-4 flex gap-1 overflow-x-auto border-b border-neutral-800">
+        {(["full-services", "services", "packages", "damage-types"] as Tab[]).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`border-b-2 px-4 py-2 text-sm font-medium capitalize ${
+            className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium sm:px-4 ${
               tab === t ? "border-neutral-800 text-white" : "border-transparent text-neutral-500 hover:text-neutral-300"
             }`}
           >
-            {t === "damage-types" ? "Damage Types" : t}
+            {TAB_LABEL[t]}
           </button>
         ))}
       </div>
 
       {error && <div className="mb-4 rounded-md bg-red-950 px-3 py-2 text-sm text-red-600">{error}</div>}
 
-      {categories.length < 2 && (
+      {tab !== "full-services" && categories.length < 2 && (
         <div className="mb-4 rounded-md bg-red-950 px-3 py-2 text-sm text-red-300">
           Missing categories:{" "}
           {CATEGORY_NAMES.filter((n) => !categories.some((c) => c.name === n)).map((n) => (
@@ -122,10 +133,14 @@ export function CatalogPage() {
         </div>
       )}
 
-      {tab === "services" ? (
+      {tab === "full-services" ? (
+        <FullServiceCatalog />
+      ) : tab === "services" ? (
         <div className="grid gap-3">
-          {services.length === 0 && <div className="text-neutral-500">No services yet.</div>}
-          {services.map((s) => (
+          {shownServices.length === 0 && (
+            <div className="text-neutral-500">No services yet.</div>
+          )}
+          {shownServices.map((s) => (
             <div key={s.id} className="rounded-lg border border-neutral-800 bg-neutral-900 p-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -133,7 +148,7 @@ export function CatalogPage() {
                     {s.name} {!s.active && <span className="text-xs text-red-500">(inactive)</span>}
                   </div>
                   <div className="text-xs uppercase text-neutral-500">
-                    {s.category?.name} · ⏱ {formatMinutes(s.durationMinutes)}
+                    {s.category ? `${s.category.name} · ` : ""}⏱ {formatMinutes(s.durationMinutes)} default
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
@@ -168,6 +183,7 @@ export function CatalogPage() {
                 {s.pricing.map((p) => (
                   <span key={p.id} className="rounded-md bg-neutral-800 px-2 py-1 text-xs text-neutral-300">
                     {vehicleTypeLabel(p.vehicleType)}: {formatMoney(p.price)}
+                    <span className="text-neutral-500"> · ⏱ {formatMinutes(p.durationMinutes ?? s.durationMinutes)}</span>
                   </span>
                 ))}
               </div>
@@ -289,9 +305,10 @@ export function CatalogPage() {
       {showCreateService && (
         <CreateServiceModal
           categories={categories}
-          onClose={() => setShowCreateService(false)}
+          isFullService={showCreateService.full}
+          onClose={() => setShowCreateService(null)}
           onCreated={() => {
-            setShowCreateService(false);
+            setShowCreateService(null);
             load();
           }}
         />
@@ -420,7 +437,7 @@ function DamageTypeModal({
             <input
               type="number"
               min={0}
-              step="0.01"
+              step="1"
               value={defaultPrice}
               onChange={(e) => setDefaultPrice(e.target.value)}
               className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
@@ -442,16 +459,8 @@ function DamageTypeModal({
           </div>
         </div>
         <div>
-          <label className="mb-1 block text-sm font-medium text-neutral-300">Repair time (minutes per marked spot)</label>
-          <input
-            type="number"
-            min={0}
-            step={5}
-            required
-            value={repairMinutes}
-            onChange={(e) => setRepairMinutes(e.target.value)}
-            className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
-          />
+          <label className="mb-1 block text-sm font-medium text-neutral-300">Repair time (per marked spot)</label>
+          <DurationInput value={repairMinutes} onChange={setRepairMinutes} label="Repair time" />
           <p className="mt-1 text-xs text-neutral-500">
             When a repair of this type is offered or approved on a job, this time is added to the job and the booking calendar moves with it.
           </p>
@@ -469,12 +478,14 @@ function DamageTypeModal({
   );
 }
 
-function CreateServiceModal({
+export function CreateServiceModal({
   categories,
+  isFullService,
   onClose,
   onCreated,
 }: {
   categories: ServiceCategory[];
+  isFullService: boolean;
   onClose: () => void;
   onCreated: () => void;
 }) {
@@ -485,6 +496,9 @@ function CreateServiceModal({
   const [prices, setPrices] = useState<Record<VehicleType, string>>(
     () => Object.fromEntries(VEHICLE_TYPES.map((t) => [t, ""])) as Record<VehicleType, string>
   );
+  const [times, setTimes] = useState<Record<VehicleType, string>>(
+    () => Object.fromEntries(VEHICLE_TYPES.map((t) => [t, ""])) as Record<VehicleType, string>
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -492,15 +506,20 @@ function CreateServiceModal({
     e.preventDefault();
     setError(null);
 
+    if (durationMinutes < 1) {
+      setError("Set the default time (hours and/or minutes)");
+      return;
+    }
     const pricing = VEHICLE_TYPES.filter((t) => prices[t] !== "").map((t) => ({
       vehicleType: t,
       price: Number(prices[t]),
+      durationMinutes: times[t] === "" ? null : Number(times[t]),
     }));
     if (pricing.length === 0) {
       setError("Set a price for at least one vehicle type");
       return;
     }
-    if (!categoryId) {
+    if (!isFullService && !categoryId) {
       setError("Select a category (create EXTERIOR/INTERIOR categories first if missing)");
       return;
     }
@@ -508,10 +527,11 @@ function CreateServiceModal({
     setSaving(true);
     try {
       await catalogApi.createService({
-        categoryId,
+        ...(isFullService ? {} : { categoryId }),
         name,
         description: description || undefined,
         durationMinutes,
+        isFullService,
         pricing,
       });
       onCreated();
@@ -523,7 +543,7 @@ function CreateServiceModal({
   }
 
   return (
-    <Modal title="New Service" onClose={onClose} wide>
+    <Modal title={isFullService ? "New Full Service" : "New Service"} onClose={onClose} wide>
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -535,20 +555,22 @@ function CreateServiceModal({
               className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
             />
           </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-neutral-300">Category</label>
-            <select
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
-            >
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          {!isFullService && (
+  <div>
+              <label className="mb-1 block text-sm font-medium text-neutral-300">Category</label>
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
+              >
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium text-neutral-300">Description (optional)</label>
@@ -559,36 +581,15 @@ function CreateServiceModal({
           />
         </div>
         <div>
-          <label className="mb-1 block text-sm font-medium text-neutral-300">Duration (minutes)</label>
-          <input
-            type="number"
+          <label className="mb-1 block text-sm font-medium text-neutral-300">Default time</label>
+          <DurationInput
             required
-            min={1}
-            value={durationMinutes}
-            onChange={(e) => setDurationMinutes(Number(e.target.value))}
-            className="w-40 rounded-md border border-neutral-700 px-3 py-2 text-sm"
+            value={durationMinutes ? String(durationMinutes) : ""}
+            onChange={(v) => setDurationMinutes(Number(v || 0))}
+            label="Default time"
           />
         </div>
-        <div>
-          <label className="mb-2 block text-sm font-medium text-neutral-300">
-            Price by vehicle type (leave blank for not offered)
-          </label>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {VEHICLE_TYPES.map((t) => (
-              <div key={t}>
-                <label className="mb-1 block text-xs text-neutral-400">{vehicleTypeLabel(t)}</label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={prices[t]}
-                  onChange={(e) => setPrices((p) => ({ ...p, [t]: e.target.value }))}
-                  className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
-                />
-              </div>
-            ))}
-          </div>
-        </div>
+        <PriceTimeTable prices={prices} setPrices={setPrices} times={times} setTimes={setTimes} defaultMinutes={durationMinutes} />
         {error && <div className="rounded-md bg-red-950 px-3 py-2 text-sm text-red-600">{error}</div>}
         <button
           type="submit"
@@ -671,7 +672,7 @@ function CreatePackageModal({
               type="number"
               required
               min={0}
-              step="0.01"
+              step="1"
               value={discountedPrice}
               onChange={(e) => setDiscountedPrice(e.target.value)}
               className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
@@ -715,7 +716,7 @@ function CreatePackageModal({
   );
 }
 
-function EditServiceModal({
+export function EditServiceModal({
   service,
   categories,
   onClose,
@@ -728,11 +729,16 @@ function EditServiceModal({
 }) {
   const [name, setName] = useState(service.name);
   const [description, setDescription] = useState(service.description ?? "");
-  const [categoryId, setCategoryId] = useState(service.categoryId);
+  const [categoryId, setCategoryId] = useState(service.categoryId ?? categories[0]?.id ?? "");
   const [durationMinutes, setDurationMinutes] = useState(service.durationMinutes);
   const [prices, setPrices] = useState<Record<VehicleType, string>>(() => {
     const initial = Object.fromEntries(VEHICLE_TYPES.map((t) => [t, ""])) as Record<VehicleType, string>;
     for (const p of service.pricing) initial[p.vehicleType] = p.price;
+    return initial;
+  });
+  const [times, setTimes] = useState<Record<VehicleType, string>>(() => {
+    const initial = Object.fromEntries(VEHICLE_TYPES.map((t) => [t, ""])) as Record<VehicleType, string>;
+    for (const p of service.pricing) if (p.durationMinutes != null) initial[p.vehicleType] = String(p.durationMinutes);
     return initial;
   });
   const [error, setError] = useState<string | null>(null);
@@ -742,9 +748,14 @@ function EditServiceModal({
     e.preventDefault();
     setError(null);
 
+    if (durationMinutes < 1) {
+      setError("Set the default time (hours and/or minutes)");
+      return;
+    }
     const pricing = VEHICLE_TYPES.filter((t) => prices[t] !== "").map((t) => ({
       vehicleType: t,
       price: Number(prices[t]),
+      durationMinutes: times[t] === "" ? null : Number(times[t]),
     }));
     if (pricing.length === 0) {
       setError("Set a price for at least one vehicle type");
@@ -754,7 +765,7 @@ function EditServiceModal({
     setSaving(true);
     try {
       await catalogApi.updateService(service.id, {
-        categoryId,
+        ...(service.isFullService ? {} : { categoryId }),
         name,
         description: description || undefined,
         durationMinutes,
@@ -769,7 +780,7 @@ function EditServiceModal({
   }
 
   return (
-    <Modal title="Edit Service" onClose={onClose} wide>
+    <Modal title={service.isFullService ? "Edit Full Service" : "Edit Service"} onClose={onClose} wide>
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -781,20 +792,22 @@ function EditServiceModal({
               className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
             />
           </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-neutral-300">Category</label>
-            <select
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
-            >
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          {!service.isFullService && (
+  <div>
+              <label className="mb-1 block text-sm font-medium text-neutral-300">Category</label>
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
+              >
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium text-neutral-300">Description (optional)</label>
@@ -805,36 +818,15 @@ function EditServiceModal({
           />
         </div>
         <div>
-          <label className="mb-1 block text-sm font-medium text-neutral-300">Duration (minutes)</label>
-          <input
-            type="number"
+          <label className="mb-1 block text-sm font-medium text-neutral-300">Default time</label>
+          <DurationInput
             required
-            min={1}
-            value={durationMinutes}
-            onChange={(e) => setDurationMinutes(Number(e.target.value))}
-            className="w-40 rounded-md border border-neutral-700 px-3 py-2 text-sm"
+            value={durationMinutes ? String(durationMinutes) : ""}
+            onChange={(v) => setDurationMinutes(Number(v || 0))}
+            label="Default time"
           />
         </div>
-        <div>
-          <label className="mb-2 block text-sm font-medium text-neutral-300">
-            Price by vehicle type (leave blank for not offered)
-          </label>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {VEHICLE_TYPES.map((t) => (
-              <div key={t}>
-                <label className="mb-1 block text-xs text-neutral-400">{vehicleTypeLabel(t)}</label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={prices[t]}
-                  onChange={(e) => setPrices((p) => ({ ...p, [t]: e.target.value }))}
-                  className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
-                />
-              </div>
-            ))}
-          </div>
-        </div>
+        <PriceTimeTable prices={prices} setPrices={setPrices} times={times} setTimes={setTimes} defaultMinutes={durationMinutes} />
         {error && <div className="rounded-md bg-red-950 px-3 py-2 text-sm text-red-600">{error}</div>}
         <button
           type="submit"
@@ -919,7 +911,7 @@ function EditPackageModal({
               type="number"
               required
               min={0}
-              step="0.01"
+              step="1"
               value={discountedPrice}
               onChange={(e) => setDiscountedPrice(e.target.value)}
               className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
@@ -967,19 +959,78 @@ function EditPackageModal({
 function PackageTimeField({ value, onChange, autoMinutes }: { value: string; onChange: (v: string) => void; autoMinutes: number }) {
   return (
     <div>
-      <label className="mb-1 block text-sm font-medium text-neutral-300">Time for the whole package (minutes)</label>
-      <input
-        type="number"
-        min={1}
-        step={5}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={`Auto: ${formatMinutes(autoMinutes) || "0 min"} (services added up)`}
-        className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
-      />
+      <label className="mb-1 block text-sm font-medium text-neutral-300">Time for the whole package</label>
+      <DurationInput value={value} onChange={onChange} placeholderMinutes={autoMinutes} label="Package time" />
       <p className="mt-1 text-xs text-neutral-500">
         Leave empty to use the services added up ({formatMinutes(autoMinutes) || "0 min"}). Set it if doing them together is quicker. Bookings use this time.
       </p>
+    </div>
+  );
+}
+
+/**
+ * Price and time for each vehicle type. A blank price = not offered for
+ * that type; a blank time = the service's default time.
+ */
+function PriceTimeTable({
+  prices,
+  setPrices,
+  times,
+  setTimes,
+  defaultMinutes,
+}: {
+  prices: Record<VehicleType, string>;
+  setPrices: (f: (p: Record<VehicleType, string>) => Record<VehicleType, string>) => void;
+  times: Record<VehicleType, string>;
+  setTimes: (f: (p: Record<VehicleType, string>) => Record<VehicleType, string>) => void;
+  defaultMinutes: number;
+}) {
+  const cell = "w-full rounded-md border border-neutral-700 px-3 py-1.5 text-sm";
+  return (
+    <div>
+      <label className="mb-1 block text-sm font-medium text-neutral-300">Price &amp; time by vehicle type</label>
+      <p className="mb-2 text-xs text-neutral-500">
+        Leave the price blank if the service isn't offered for that type. Leave the time blank to use the default ({formatMinutes(defaultMinutes)}).
+      </p>
+      <div className="overflow-hidden rounded-md border border-neutral-800">
+        <table className="w-full text-sm">
+          <thead className="bg-neutral-900 text-left text-xs text-neutral-400">
+            <tr>
+              <th className="px-3 py-2 font-medium">Vehicle type</th>
+              <th className="px-3 py-2 font-medium">Price (Rs.)</th>
+              <th className="px-3 py-2 font-medium">Time</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-neutral-800">
+            {VEHICLE_TYPES.map((t) => (
+              <tr key={t}>
+                <td className="px-3 py-1.5 text-neutral-300">{vehicleTypeLabel(t)}</td>
+                <td className="px-3 py-1.5">
+                  <input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={prices[t]}
+                    onChange={(e) => setPrices((p) => ({ ...p, [t]: e.target.value }))}
+                    aria-label={`${vehicleTypeLabel(t)} price`}
+                    className={cell}
+                  />
+                </td>
+                <td className="px-3 py-1.5">
+                  <DurationInput
+                    compact
+                    value={times[t]}
+                    disabled={prices[t] === ""}
+                    onChange={(v) => setTimes((p) => ({ ...p, [t]: v }))}
+                    placeholderMinutes={defaultMinutes || undefined}
+                    label={`${vehicleTypeLabel(t)} time`}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

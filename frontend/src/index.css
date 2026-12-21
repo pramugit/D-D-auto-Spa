@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* One typeface across the whole system: Jost, Light 300 (loaded in index.html).
+   Setting Tailwind's --font-sans makes every font-sans utility and form
+   control (which inherit the body font) use it too. */
+@theme {
+  --font-sans: "Jost", "Segoe UI", Arial, Helvetica, sans-serif;
+}
+
 :root {
   color-scheme: dark;
 }
@@ -13,7 +20,9 @@ body {
   margin: 0;
   background: #000;
   color: #fff;
-  font-family: "Playfair Display", Georgia, "Times New Roman", serif;
+  font-family: "Jost", "Segoe UI", Arial, Helvetica, sans-serif;
+  font-weight: 300;
+  font-feature-settings: "lnum" 1; /* lining (not old-style) numbers, so prices and km line up */
 }
 
 ::selection {
@@ -40,7 +49,7 @@ body {
 }
 
 .font-display {
-  font-family: "Playfair Display", Georgia, "Times New Roman", serif;
+  font-family: "Jost", "Segoe UI", Arial, Helvetica, sans-serif;
 }
 
 /* Printing an invoice: hide everything except the invoice document itself
@@ -178,6 +187,36 @@ body {
   animation: count-pop 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Staff login: role form slides in */
+@keyframes slide-in-soft {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.animate-slide-in-soft { animation: slide-in-soft 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Landing page welcome intro (WelcomeSplash.tsx) */
+@keyframes welcome-logo {
+  0% { opacity: 0; transform: scale(0.6) rotate(-6deg); filter: blur(8px); }
+  60% { opacity: 1; transform: scale(1.06) rotate(0); filter: blur(0); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes welcome-line {
+  from { opacity: 0; transform: translateY(18px); letter-spacing: 0.6em; }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes welcome-bar {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes welcome-glow {
+  0%, 100% { transform: scale(0.85); opacity: 0.6; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
+.welcome-logo { animation: welcome-logo 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.welcome-line { opacity: 0; animation: welcome-line 700ms ease-out both; }
+.welcome-bar { transform: scaleX(0); animation: welcome-bar 700ms ease-out both; }
+.welcome-glow { animation: welcome-glow 2.4s ease-in-out infinite; }
+
 /* Respect the OS "reduce motion" setting everywhere. */
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-in-up,
@@ -186,7 +225,41 @@ body {
   .animate-shimmer,
   .animate-marquee,
   .animate-row-in,
-  .animate-count-pop {
+  .animate-count-pop,
+  .animate-slide-in-soft,
+  .welcome-logo,
+  .welcome-line,
+  .welcome-bar,
+  .welcome-glow {
     animation: none !important;
+    opacity: 1;
+    transform: none;
   }
+}
+
+/* Job-notification alerts (bell + pop-ups in the staff navigation) */
+@keyframes bell-ring {
+  0%, 60%, 100% { transform: rotate(0); }
+  10% { transform: rotate(14deg); }
+  20% { transform: rotate(-12deg); }
+  30% { transform: rotate(9deg); }
+  40% { transform: rotate(-6deg); }
+  50% { transform: rotate(3deg); }
+}
+.animate-bell {
+  transform-origin: 50% 10%;
+  animation: bell-ring 2.4s ease-in-out infinite;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(-16px) scale(0.97); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+.animate-toast-in { animation: toast-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes toast-timer {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+.animate-toast-timer { animation: toast-timer linear forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-bell, .animate-toast-in { animation: none; }
 }

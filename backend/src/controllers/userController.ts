@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import { prisma } from "../utils/prisma";
 import { AppError } from "../utils/AppError";
+import { assertEmailNotACustomer } from "../utils/accountEmail";
 import { currentMonth, getProfile, listStaff, nextEmployeeCode, redact, staffSelect } from "../services/staffService";
 import { forgetStaffStatus } from "../middleware/auth";
 
@@ -13,6 +14,9 @@ const publicSelect = {
   role: true,
   hourlyRate: true,
   monthlySalary: true,
+  payType: true,
+  dailyRate: true,
+  weeklyRate: true,
   createdAt: true,
   active: true,
   employeeCode: true,
@@ -64,6 +68,7 @@ export async function create(req: Request, res: Response) {
   const { password, ...data } = req.body;
   const existing = await prisma.user.findUnique({ where: { email: data.email } });
   if (existing) throw new AppError(409, "A staff account with this email already exists");
+  await assertEmailNotACustomer(data.email);
   const passwordHash = await bcrypt.hash(password, 10);
   if (!data.employeeCode) data.employeeCode = await nextEmployeeCode();
   else if (await prisma.user.findUnique({ where: { employeeCode: data.employeeCode } })) {
@@ -80,6 +85,11 @@ export async function update(req: Request, res: Response) {
   const { password, ...data } = req.body;
   if (data.active === false && req.user?.sub === req.params.id) {
     throw new AppError(400, "You can't deactivate your own account");
+  }
+  if (data.email) {
+    const clash = await prisma.user.findUnique({ where: { email: data.email } });
+    if (clash && clash.id !== req.params.id) throw new AppError(409, "A staff account with this email already exists");
+    await assertEmailNotACustomer(data.email);
   }
   if (data.employeeCode) {
     const clash = await prisma.user.findUnique({ where: { employeeCode: data.employeeCode } });

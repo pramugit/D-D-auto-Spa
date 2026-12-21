@@ -1,4 +1,4 @@
-import { packageMinutes as packageTime } from "../../utils/duration";
+import { packageMinutes as packageTime, serviceMinutes as serviceTime } from "../../utils/duration";
 import { VEHICLE_TYPES, vehicleTypeLabel } from "../../config/vehicleTypes";
 import { useEffect, useState, type FormEvent } from "react";
 import { formatMoney } from "../../utils/money";
@@ -7,7 +7,7 @@ import * as portalApi from "../../api/portal";
 import type { Service, ServicePackage, Vehicle, VehicleType } from "../../api/types";
 import { apiErrorMessage } from "../../api/client";
 import { useCustomerAuth } from "../../hooks/useCustomerAuth";
-import { MileageField, NameField, PlateNumberField, mileageValue } from "../../components/FormFields";
+import { MileageField, NameField, VehicleModelField, PlateNumberField, mileageValue } from "../../components/FormFields";
 import { BookingRequestFields, type RequestDetails } from "../../components/BookingRequestFields";
 import { formatMinutes } from "../../utils/duration";
 import type { ScheduleSettings } from "../../api/types";
@@ -69,13 +69,15 @@ export function PortalBookPage() {
     }),
   );
 
+  // Times for the chosen vehicle's type (per-type times from the Service Catalog).
+  const chosenType = vehicles.find((v) => v.id === vehicleId)?.vehicleType;
   const serviceMinutes = Array.from(selectedServices).reduce((sum, id) => {
     const svc = services.find((s) => s.id === id);
-    return sum + (svc?.durationMinutes ?? 0);
+    return sum + serviceTime(svc, chosenType);
   }, 0);
   const packageMinutes = Array.from(selectedPackages).reduce((sum, id) => {
     const pkg = packages.find((p) => p.id === id);
-    return sum + (pkg ? packageTime(pkg) : 0);
+    return sum + (pkg ? packageTime(pkg, chosenType) : 0);
   }, 0);
   const durationMinutes = serviceMinutes + packageMinutes;
 
@@ -111,8 +113,9 @@ export function PortalBookPage() {
   }
 
   const selectedVehicle = vehicles.find((v) => v.id === vehicleId);
-  const exteriorServices = services.filter((s) => s.category?.name === "EXTERIOR");
-  const interiorServices = services.filter((s) => s.category?.name === "INTERIOR");
+  const fullServices = services.filter((s) => s.isFullService);
+  const exteriorServices = services.filter((s) => !s.isFullService && s.category?.name === "EXTERIOR");
+  const interiorServices = services.filter((s) => !s.isFullService && s.category?.name === "INTERIOR");
 
   function priceFor(service: Service): string | null {
     if (!selectedVehicle) return null;
@@ -269,6 +272,17 @@ export function PortalBookPage() {
           <div className="text-sm text-neutral-500">No services are available to book right now.</div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
+            {fullServices.length > 0 && (
+              <ServiceGroup
+                title="Full Services"
+                services={fullServices}
+                selected={selectedServices}
+                onToggle={toggleService}
+                priceFor={priceFor}
+                vehicleSelected={!!selectedVehicle}
+                packageServiceIds={packageServiceIds}
+              />
+            )}
             <ServiceGroup
               title="Exterior"
               services={exteriorServices}
@@ -400,7 +414,7 @@ function AddVehicleForm({
     <form onSubmit={handleSubmit} className="mt-3 space-y-2 rounded-md border border-neutral-800 p-3">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <NameField required value={make} onChange={setMake} placeholder="Make" />
-        <NameField required value={model} onChange={setModel} placeholder="Model" />
+        <VehicleModelField required value={model} onChange={setModel} placeholder="Model" />
         <input
           required
           type="number"
@@ -424,7 +438,7 @@ function AddVehicleForm({
             </option>
           ))}
         </select>
-        <MileageField value={mileage} onChange={setMileage} placeholder="Mileage (optional)" className="w-full rounded-md border border-neutral-700 px-2 py-1.5 text-sm" />
+        <MileageField required value={mileage} onChange={setMileage} placeholder="Mileage (km)" className="w-full rounded-md border border-neutral-700 px-2 py-1.5 text-sm" />
       </div>
       {error && <div className="rounded-md bg-red-950 px-2 py-1 text-xs text-red-600">{error}</div>}
       <div className="flex gap-2">

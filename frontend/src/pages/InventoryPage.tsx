@@ -124,9 +124,9 @@ function InventoryPageContent() {
             <button
               onClick={() => setModal({ kind: "import" })}
               className="rounded-md border border-neutral-700 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
-              title="Add items from CSV, Excel, PDF or a photo of a bill"
+              title="Add items from a CSV or Excel file"
             >
-              ⇪ Import (CSV · Excel · PDF · Photo)
+              ⇪ Import (CSV · Excel)
             </button>
             <button
               onClick={() => setModal({ kind: "create" })}
@@ -916,7 +916,7 @@ function ItemModal({
             </Field>
           )}
           <Field label="Cost / unit (Rs.)">
-            <input type="number" min={0} step="0.01" value={costPerUnit} onChange={(e) => setCostPerUnit(Number(e.target.value))} className={inputCls} />
+            <input type="number" min={0} step="1" value={costPerUnit} onChange={(e) => setCostPerUnit(Number(e.target.value))} className={inputCls} />
           </Field>
           <Field label="Reorder level" hint="warn at or below">
             <input type="number" min={0} step="0.01" value={reorderLevel} onChange={(e) => setReorderLevel(Number(e.target.value))} className={inputCls} />
@@ -1000,7 +1000,7 @@ function ReceiveModal({
             <input type="number" min={0} step="0.01" autoFocus value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} className={inputCls} />
           </Field>
           <Field label="Cost per unit (Rs.)" hint="from the supplier bill">
-            <input type="number" min={0} step="0.01" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} className={inputCls} />
+            <input type="number" min={0} step="1" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} className={inputCls} />
           </Field>
         </div>
         <Field label="Note (optional)">

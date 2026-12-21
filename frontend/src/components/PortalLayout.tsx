@@ -2,6 +2,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { BRAND } from "../config/brand";
 import { useCustomerAuth } from "../hooks/useCustomerAuth";
 import { BackButton } from "./BackButton";
+import { PoweredBy } from "./PoweredBy";
 
 function StarIcon() {
   return (
@@ -81,6 +82,7 @@ export function PortalLayout() {
           <Outlet />
         </div>
       </main>
+      <PoweredBy className="pb-6 pt-4" />
     </div>
   );
 }

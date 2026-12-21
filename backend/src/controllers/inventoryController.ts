@@ -3,7 +3,6 @@ import { prisma } from "../utils/prisma";
 import { AppError } from "../utils/AppError";
 import { recalculateInvoiceIfExists } from "../services/invoiceService";
 import * as inventory from "../services/inventoryService";
-import { scanStockDocument } from "../services/inventoryScanService";
 
 const staffId = (req: Request) => (req.user?.type === "staff" ? req.user.sub : null);
 
@@ -116,11 +115,6 @@ export async function removeUsage(req: Request, res: Response) {
   res.json({ item });
 }
 
-/** PDF/photo → rows for the import preview (nothing is saved). */
-export async function scanDocument(req: Request, res: Response) {
-  if (!req.file) throw new AppError(400, "Choose a PDF or photo to scan");
-  res.json(await scanStockDocument(req.file));
-}
 
 export async function importItems(req: Request, res: Response) {
   const { rows, note } = req.body as { rows: inventory.ImportRow[]; note?: string };

@@ -1,6 +1,6 @@
 import { prisma } from "../utils/prisma";
 import { AppError } from "../utils/AppError";
-import { computePay, monthBounds, summaryFor } from "./staffService";
+import { computePay, monthBounds, payRateOf, summaryFor } from "./staffService";
 import { getPayrollSettings } from "./epfService";
 
 /** "YYYY-MM" -> the 1st of that month, UTC midnight (matches the @db.Date column). */
@@ -28,20 +28,41 @@ const payrollInclude = {
 } as const;
 
 /**
- * Builds (or refreshes) each salaried, active staff member's payroll for
- * the month from their attendance and leave: days present, unpaid days
- * (absences + unpaid leave) deducted at the daily rate, overtime paid at
- * 1.5×. Rows already PAID are never touched; PENDING rows are recalculated
- * (keeping the admin's bonus / other deductions / note). baseSalary is the
- * salary at first generation, so a later salary change doesn't rewrite a
- * month that was already generated.
+ * Builds (or refreshes) each paid, active staff member's payroll for the
+ * month from their attendance and leave. MONTHLY staff: unpaid days
+ * (absences + unpaid leave) deducted at the daily rate. WEEKLY staff:
+ * weekly wage / 6 per working day in the month, unpaid days deducted at
+ * that day rate. DAILY staff:
+ * (days present + paid leave days) x their daily rate. Overtime at 1.5x
+ * for both. Rows already PAID are never touched; PENDING rows are
+ * recalculated (keeping the admin's bonus / other deductions / note).
+ * Pay type and rate are snapshotted at first generation, so a later
+ * change doesn't rewrite a month that was already generated.
  */
 export async function generateForMonth(month: string) {
   monthBounds(month); // validates
   const monthDate = monthToDate(month);
   const staff = await prisma.user.findMany({
-    where: { monthlySalary: { not: null }, active: true },
-    select: { id: true, monthlySalary: true, shiftStart: true, shiftEnd: true, joinedAt: true, createdAt: true, epfMember: true },
+    where: {
+      active: true,
+      OR: [
+        { payType: "MONTHLY", monthlySalary: { not: null } },
+        { payType: "WEEKLY", weeklyRate: { not: null } },
+        { payType: "DAILY", dailyRate: { not: null } },
+      ],
+    },
+    select: {
+      id: true,
+      payType: true,
+      monthlySalary: true,
+      dailyRate: true,
+      weeklyRate: true,
+      shiftStart: true,
+      shiftEnd: true,
+      joinedAt: true,
+      createdAt: true,
+      epfMember: true,
+    },
   });
   const epfSettings = await getPayrollSettings();
   const existing = await prisma.salaryPayment.findMany({ where: { month: monthDate } });
@@ -49,9 +70,12 @@ export async function generateForMonth(month: string) {
   for (const s of staff) {
     const row = existing.find((e) => e.userId === s.id);
     if (row?.status === "PAID") continue;
-    const base = row ? Number(row.baseSalary) : Number(s.monthlySalary);
+    const payType = row ? row.payType : s.payType;
+    const rate = row
+      ? Number(payType === "DAILY" ? row.dailyRate : payType === "WEEKLY" ? row.weeklyRate : row.baseSalary)
+      : (payRateOf(s) ?? 0);
     const sum = await summaryFor(s, month);
-    const pay = computePay(base, s, sum, epfSettings, Number(row?.bonus ?? 0), Number(row?.otherDeductions ?? 0));
+    const pay = computePay(rate, { ...s, payType }, sum, epfSettings, Number(row?.bonus ?? 0), Number(row?.otherDeductions ?? 0));
     const data = {
       workingDays: sum.workingDays,
       daysPresent: sum.daysPresent,
@@ -67,9 +91,23 @@ export async function generateForMonth(month: string) {
       epfEmployer: pay.epfEmployer,
       etfEmployer: pay.etfEmployer,
       netPay: pay.netPay,
+      // DAILY: base pay follows the days worked; WEEKLY: the month's working
+      // days. Both are refreshed with the rest of the row.
+      ...(payType === "DAILY" || payType === "WEEKLY" ? { baseSalary: pay.basePay } : {}),
     };
     if (row) await prisma.salaryPayment.update({ where: { id: row.id }, data });
-    else await prisma.salaryPayment.create({ data: { userId: s.id, month: monthDate, baseSalary: base, ...data } });
+    else
+      await prisma.salaryPayment.create({
+        data: {
+          userId: s.id,
+          month: monthDate,
+          payType,
+          dailyRate: payType === "DAILY" ? rate : null,
+          weeklyRate: payType === "WEEKLY" ? rate : null,
+          baseSalary: pay.basePay,
+          ...data,
+        },
+      });
   }
   return listForMonth(month);
 }
@@ -81,6 +119,35 @@ export async function listForMonth(month: string) {
     include: payrollInclude,
     orderBy: { user: { name: "asc" } },
   });
+}
+
+/** One staff member's own salary setup and every payroll month, newest first. */
+export async function listForUser(userId: string) {
+  const [profile, records] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        name: true,
+        role: true,
+        employeeCode: true,
+        monthlySalary: true,
+        payType: true,
+        dailyRate: true,
+        weeklyRate: true,
+        hourlyRate: true,
+        shiftStart: true,
+        shiftEnd: true,
+        joinedAt: true,
+        epfMember: true,
+        epfNumber: true,
+        bankName: true,
+        bankAccount: true,
+      },
+    }),
+    prisma.salaryPayment.findMany({ where: { userId }, include: payrollInclude, orderBy: { month: "desc" } }),
+  ]);
+  if (!profile) throw new AppError(404, "Staff member not found");
+  return { profile, records };
 }
 
 /** Admin's manual bonus / other deductions before paying. */

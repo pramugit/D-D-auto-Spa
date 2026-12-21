@@ -202,12 +202,13 @@ async function getCategoryRevenueShares(bookingId: string): Promise<Record<Servi
   const shares: Record<ServiceCategoryName, number> = { EXTERIOR: 0, INTERIOR: 0 };
   for (const item of items) {
     const price = Number(item.price);
+    // Full services have no Exterior/Interior category: left out of the split.
     if (item.service) {
-      shares[item.service.category.name] += price;
+      if (item.service.category) shares[item.service.category.name] += price;
     } else if (item.package && item.package.services.length > 0) {
       const perService = price / item.package.services.length;
       for (const link of item.package.services) {
-        shares[link.service.category.name] += perService;
+        if (link.service.category) shares[link.service.category.name] += perService;
       }
     }
   }
@@ -357,9 +358,9 @@ export async function getAverageRatingByCategory(from?: Date, to?: Date) {
   for (const review of reviews) {
     const categoriesTouched = new Set<ServiceCategoryName>();
     for (const item of review.jobCard.booking.services) {
-      if (item.service) categoriesTouched.add(item.service.category.name);
+      if (item.service?.category) categoriesTouched.add(item.service.category.name);
       if (item.package) {
-        for (const link of item.package.services) categoriesTouched.add(link.service.category.name);
+        for (const link of item.package.services) if (link.service.category) categoriesTouched.add(link.service.category.name);
       }
     }
     for (const category of categoriesTouched) {

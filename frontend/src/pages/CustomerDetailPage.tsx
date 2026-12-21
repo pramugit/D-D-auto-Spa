@@ -5,9 +5,10 @@ import * as customersApi from "../api/customers";
 import type { Customer, Vehicle, VehicleType } from "../api/types";
 import { apiErrorMessage } from "../api/client";
 import { Modal } from "../components/Modal";
+import { PortalLoginFields, emptyPortalLogin, portalLoginError, type PortalLogin } from "../components/PortalLoginFields";
 import { useAuth } from "../hooks/useAuth";
 import { canEdit } from "../config/permissions";
-import { EmailField, MileageField, NameField, PhoneField, PlateNumberField, mileageValue } from "../components/FormFields";
+import { EmailField, MileageField, NameField, VehicleModelField, PhoneField, PlateNumberField, mileageValue } from "../components/FormFields";
 
 
 export function CustomerDetailPage() {
@@ -89,7 +90,16 @@ export function CustomerDetailPage() {
 
       <div className="mb-6 rounded-lg border border-neutral-800 bg-neutral-900 p-5">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold text-white">{customer.name}</h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold text-white">
+            {customer.name}
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                customer.hasPortalLogin ? "bg-green-950 text-green-400 ring-1 ring-green-900" : "bg-neutral-800 text-neutral-400"
+              }`}
+            >
+              {customer.hasPortalLogin ? "Portal login active" : "No portal login"}
+            </span>
+          </h1>
           <div className="flex items-center gap-2">
             {canManage && (
               <button
@@ -120,7 +130,7 @@ export function CustomerDetailPage() {
             {customer.email ?? "—"}
           </div>
           <div>
-            <div className="text-xs uppercase text-neutral-500">Address</div>
+            <div className="text-xs uppercase text-neutral-500">Town</div>
             {customer.address ?? "—"}
           </div>
           <div>
@@ -249,12 +259,18 @@ function EditCustomerModal({
   const [phone, setPhone] = useState(customer.phone);
   const [email, setEmail] = useState(customer.email ?? "");
   const [address, setAddress] = useState(customer.address ?? "");
+  const [login, setLogin] = useState<PortalLogin>(emptyPortalLogin);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    const loginError = portalLoginError(login, email);
+    if (loginError) {
+      setError(loginError);
+      return;
+    }
     setSaving(true);
     try {
       await customersApi.updateCustomer(customer.id, {
@@ -262,6 +278,7 @@ function EditCustomerModal({
         phone,
         email: email || undefined,
         address: address || undefined,
+        password: login.password || undefined,
       });
       onSaved();
     } catch (err) {
@@ -278,13 +295,16 @@ function EditCustomerModal({
         <PhoneField label="Phone" required value={phone} onChange={setPhone} />
         <EmailField label="Email (optional)" value={email} onChange={setEmail} />
         <div>
-          <label className="mb-1 block text-sm font-medium text-neutral-300">Address (optional)</label>
+          <label className="mb-1 block text-sm font-medium text-neutral-300">Town (optional)</label>
           <input
             value={address}
             onChange={(e) => setAddress(e.target.value)}
+            maxLength={60}
+            placeholder="Town where the vehicle is, e.g. Kandy"
             className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
           />
         </div>
+        <PortalLoginFields value={login} onChange={setLogin} hasLogin={customer.hasPortalLogin} />
         {error && <div className="rounded-md bg-red-950 px-3 py-2 text-sm text-red-600">{error}</div>}
         <button
           type="submit"
@@ -344,7 +364,7 @@ function AddVehicleModal({
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <NameField label="Make" required value={make} onChange={setMake} />
-          <NameField label="Model" required value={model} onChange={setModel} />
+          <VehicleModelField label="Model" required value={model} onChange={setModel} />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -371,7 +391,7 @@ function AddVehicleModal({
               className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
             />
           </div>
-          <MileageField label="Mileage (optional)" value={mileage} onChange={setMileage} />
+          <MileageField label="Mileage" required value={mileage} onChange={setMileage} />
           <div>
             <label className="mb-1 block text-sm font-medium text-neutral-300">Vehicle Type</label>
             <select
@@ -448,7 +468,7 @@ function EditVehicleModal({
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <NameField label="Make" required value={make} onChange={setMake} />
-          <NameField label="Model" required value={model} onChange={setModel} />
+          <VehicleModelField label="Model" required value={model} onChange={setModel} />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -475,7 +495,7 @@ function EditVehicleModal({
               className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
             />
           </div>
-          <MileageField label="Mileage (optional)" value={mileage} onChange={setMileage} />
+          <MileageField label="Mileage" required value={mileage} onChange={setMileage} />
           <div>
             <label className="mb-1 block text-sm font-medium text-neutral-300">Vehicle Type</label>
             <select

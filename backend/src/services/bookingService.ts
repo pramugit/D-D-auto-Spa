@@ -1,4 +1,4 @@
-import { ITEMS_SELECT, REPAIRS_SELECT, bookingMinutes, packageMinutes } from "./durationService";
+import { ITEMS_SELECT, REPAIRS_SELECT, bookingMinutes, packageMinutes, serviceMinutesFor } from "./durationService";
 import { prisma } from "../utils/prisma";
 import * as schedule from "./scheduleService";
 import { AppError } from "../utils/AppError";
@@ -121,11 +121,11 @@ export function getCurrentOwnerRole(status: BookingStatus): StaffRole | null {
 // list (which excludes RECEPTIONIST, matching their read-only Job Board
 // access) instead of a separately hand-maintained array.
 const TRANSITION_REQUIRES_ROLE: Partial<Record<BookingStatus, StaffRole[]>> = {
-  CONFIRMED: ["RECEPTIONIST", "MANAGER", "ADMIN"], // PENDING -> CONFIRMED
+  CONFIRMED: ["RECEPTIONIST", "ADMIN"], // PENDING -> CONFIRMED (manager is view-only)
   IN_PROGRESS: PERMISSIONS.jobBoard.edit, // CONFIRMED -> IN_PROGRESS
   QUALITY_CHECK: PERMISSIONS.jobBoard.edit, // IN_PROGRESS -> QUALITY_CHECK
-  READY: ["MANAGER", "ADMIN"], // QUALITY_CHECK -> READY
-  COMPLETED: ["RECEPTIONIST", "MANAGER", "ADMIN"], // READY -> COMPLETED
+  READY: ["ADMIN"], // QUALITY_CHECK -> READY (manager is view-only)
+  COMPLETED: ["RECEPTIONIST", "ADMIN"], // READY -> COMPLETED
 };
 
 /**
@@ -168,15 +168,15 @@ export async function resolveLineItem(item: BookingLineItem, vehicleType: string
     if (!service || !service.active) throw new AppError(400, `Service ${item.serviceId} not found or inactive`);
     const pricing = service.pricing.find((p) => p.vehicleType === vehicleType);
     if (!pricing) throw new AppError(400, `Service "${service.name}" has no price defined for vehicle type ${vehicleType}`);
-    return { serviceId: service.id, packageId: null, price: pricing.price, durationMinutes: service.durationMinutes };
+    return { serviceId: service.id, packageId: null, price: pricing.price, durationMinutes: serviceMinutesFor(service, vehicleType) };
   }
 
   const pkg = await prisma.servicePackage.findUnique({
     where: { id: item.packageId },
-    include: { services: { include: { service: true } } },
+    include: { services: { include: { service: { include: { pricing: true } } } } },
   });
   if (!pkg || !pkg.active) throw new AppError(400, `Package ${item.packageId} not found or inactive`);
-  return { serviceId: null, packageId: pkg.id, price: pkg.discountedPrice, durationMinutes: packageMinutes(pkg) };
+  return { serviceId: null, packageId: pkg.id, price: pkg.discountedPrice, durationMinutes: packageMinutes(pkg, vehicleType) };
 }
 
 export async function createBooking(input: {
@@ -220,6 +220,7 @@ export async function createBooking(input: {
           serviceId: r.serviceId,
           packageId: r.packageId,
           price: r.price,
+          durationMinutes: r.durationMinutes,
         })),
       },
     },

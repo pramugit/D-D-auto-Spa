@@ -9,10 +9,17 @@ import { asyncHandler } from "../middleware/errorHandler";
 const router = Router();
 
 router.use(authenticate);
-router.patch("/:id/acknowledge", asyncHandler(controller.acknowledge));
+const editJobBoard = requireSection("jobBoard", "edit");
+
+// The owning customer, or staff with Job Board edit access (not view-only
+// roles such as manager).
+router.patch(
+  "/:id/acknowledge",
+  (req, res, next) => (req.user?.type === "customer" ? next() : editJobBoard(req, res, next)),
+  asyncHandler(controller.acknowledge)
+);
 
 // Step 2 of the inspection flow — share the no-login approval link.
-const editJobBoard = requireSection("jobBoard", "edit");
 router.post("/:id/link", editJobBoard, asyncHandler(controller.getLink));
 router.post("/:id/send", editJobBoard, asyncHandler(controller.sendToCustomer));
 // Step 3 recorded by the front desk for a customer standing at the counter.

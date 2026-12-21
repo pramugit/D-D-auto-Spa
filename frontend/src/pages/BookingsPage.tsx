@@ -1,13 +1,14 @@
 import { ProposeTimeModal } from "../components/ProposeTimeModal";
 import { preferredText } from "../components/BookingRequestPanel";
-import { packageMinutes } from "../utils/duration";
-import { vehicleTypeLabel } from "../config/vehicleTypes";
+import { packageMinutes, serviceMinutes } from "../utils/duration";
+import { VEHICLE_TYPES, vehicleTypeLabel } from "../config/vehicleTypes";
+import { EmailField, MileageField, NameField, PhoneField, PlateNumberField, VehicleModelField, mileageValue } from "../components/FormFields";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import * as bookingsApi from "../api/bookings";
 import * as customersApi from "../api/customers";
 import * as catalogApi from "../api/catalog";
-import type { Booking, BookingStatus, Customer, Service, ServicePackage, Vehicle } from "../api/types";
+import type { Booking, BookingStatus, Customer, Service, ServicePackage, Vehicle, VehicleType } from "../api/types";
 import { apiErrorMessage } from "../api/client";
 import { Modal } from "../components/Modal";
 import { useAuth } from "../hooks/useAuth";
@@ -91,7 +92,7 @@ export function BookingsPage() {
   const [moving, setMoving] = useState<Booking | null>(null);
   const [showRules, setShowRules] = useState(false);
   const [proposing, setProposing] = useState<Booking | null>(null);
-  const canSetRules = !!user && ["ADMIN", "MANAGER"].includes(user.role);
+  const canSetRules = !!user && user.role === "ADMIN"; // manager is view-only
 
   const load = useCallback(async () => {
     try {
@@ -702,6 +703,15 @@ function CreateBookingModal({ onClose, onCreated }: { onClose: () => void; onCre
   const [time, setTime] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // "new": the admin types the customer's details here instead of picking
+  // an existing customer. Customer → vehicle → booking are saved in order
+  // on submit; the ids are kept so a retry after a later failure (e.g. the
+  // slot was just taken) doesn't create the customer or vehicle twice.
+  const [mode, setMode] = useState<"existing" | "new">("existing");
+  const [nc, setNc] = useState({ name: "", phone: "", email: "", town: "" });
+  const [nv, setNv] = useState({ make: "", model: "", year: new Date().getFullYear(), plateNumber: "", color: "", vehicleType: "SEDAN" as VehicleType, mileage: "" });
+  const [createdCustomer, setCreatedCustomer] = useState<Customer | null>(null);
+  const [createdVehicleId, setCreatedVehicleId] = useState<string | null>(null);
 
   useEffect(() => {
     customersApi.listCustomers().then(setCustomers).catch(() => {});
@@ -727,19 +737,17 @@ function CreateBookingModal({ onClose, onCreated }: { onClose: () => void; onCre
       .catch(() => {});
   }, [customerId]);
 
-  const duration = useMemo(() => {
-    let mins = 0;
-    for (const id of selServices) mins += services.find((s) => s.id === id)?.durationMinutes ?? 0;
-    for (const id of selPackages) {
+
+
+  const vehicle = mode === "existing" ? vehicles.find((v) => v.id === vehicleId) : undefined;
+  const vType = mode === "new" ? nv.vehicleType : vehicle?.vehicleType;
+  // Work time for the chosen vehicle's type (per-type times from the Service Catalog).
+  const duration =
+    [...selServices].reduce((m, id) => m + serviceMinutes(services.find((s) => s.id === id), vType), 0) +
+    [...selPackages].reduce((m, id) => {
       const p = packages.find((x) => x.id === id);
-      if (p) mins += packageMinutes(p);
-    }
-    return mins;
-  }, [selServices, selPackages, services, packages]);
-
-
-  const vehicle = vehicles.find((v) => v.id === vehicleId);
-  const vType = vehicle?.vehicleType;
+      return m + (p ? packageMinutes(p, vType) : 0);
+    }, 0);
   const total =
     [...selServices].reduce((s, id) => s + (servicePrice(services.find((x) => x.id === id)!, vType) ?? 0), 0) +
     [...selPackages].reduce((s, id) => s + Number(packages.find((p) => p.id === id)?.discountedPrice ?? 0), 0);
@@ -756,20 +764,56 @@ function CreateBookingModal({ onClose, onCreated }: { onClose: () => void; onCre
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!customerId || !vehicleId) return setError("Choose the customer and their vehicle (step 1)");
+    if (mode === "existing" && (!customerId || !vehicleId)) return setError("Choose the customer and their vehicle (step 1)");
+    if (mode === "new") {
+      if (!nc.name.trim() || !nc.phone.trim()) return setError("Enter the customer's name and phone (step 1)");
+      if (!nv.make.trim() || !nv.model.trim() || !nv.plateNumber.trim() || !nv.mileage)
+        return setError("Enter the vehicle's make, model, plate number and mileage (step 1)");
+    }
     if (selServices.size + selPackages.size === 0) return setError("Choose at least one service or package (step 2)");
     if (!time) return setError("Pick an available time (step 3)");
     setSaving(true);
     try {
+      let bookCustomerId = customerId;
+      let bookVehicleId = vehicleId;
+      let customerName = customers.find((x) => x.id === customerId)?.name;
+      if (mode === "new") {
+        let customer = createdCustomer;
+        if (!customer) {
+          customer = await customersApi.createCustomer({
+            name: nc.name.trim(),
+            phone: nc.phone,
+            email: nc.email || undefined,
+            address: nc.town.trim() || undefined,
+          });
+          setCreatedCustomer(customer);
+        }
+        let vId = createdVehicleId;
+        if (!vId) {
+          const v = await customersApi.createVehicle(customer.id, {
+            make: nv.make.trim(),
+            model: nv.model.trim(),
+            year: nv.year,
+            plateNumber: nv.plateNumber,
+            color: nv.color.trim() || undefined,
+            vehicleType: nv.vehicleType,
+            mileage: mileageValue(nv.mileage),
+          });
+          vId = v.id;
+          setCreatedVehicleId(vId);
+        }
+        bookCustomerId = customer.id;
+        bookVehicleId = vId;
+        customerName = customer.name;
+      }
       await bookingsApi.createBooking({
-        customerId,
-        vehicleId,
+        customerId: bookCustomerId,
+        vehicleId: bookVehicleId,
         scheduledAt: time,
         items: [...[...selPackages].map((id) => ({ packageId: id })), ...[...selServices].map((id) => ({ serviceId: id }))],
       });
-      const c = customers.find((x) => x.id === customerId);
       onCreated(
-        `Booking added for ${c?.name} — ${new Date(time).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. Confirm it to send the WhatsApp confirmation.`
+        `Booking added for ${customerName} — ${new Date(time).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. Confirm it to send the WhatsApp confirmation.`
       );
     } catch (err) {
       setError(apiErrorMessage(err));
@@ -779,45 +823,133 @@ function CreateBookingModal({ onClose, onCreated }: { onClose: () => void; onCre
   }
 
   const groups: [string, Service[]][] = [
-    ["Exterior", services.filter((s) => s.category?.name === "EXTERIOR")],
-    ["Interior", services.filter((s) => s.category?.name === "INTERIOR")],
+    ["Full Services", services.filter((s) => s.isFullService)],
+    ["Exterior", services.filter((s) => !s.isFullService && s.category?.name === "EXTERIOR")],
+    ["Interior", services.filter((s) => !s.isFullService && s.category?.name === "INTERIOR")],
   ];
 
   return (
     <Modal title="New Booking" onClose={onClose} wide accent>
       <form onSubmit={submit} className="space-y-4">
         <Step n={1} title="Customer & vehicle">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or phone…" className={`mb-2 ${inputCls}`} />
-          <div className="grid gap-2 sm:grid-cols-2">
-            <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} className={inputCls} aria-label="Customer">
-              <option value="">Select customer… ({filtered.length})</option>
-              {filtered.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} — {c.phone}
-                </option>
-              ))}
-            </select>
-            <select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} disabled={!customerId} className={`${inputCls} disabled:opacity-40`} aria-label="Vehicle">
-              <option value="">Select vehicle…</option>
-              {vehicles.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.plateNumber} — {v.make} {v.model} ({vehicleTypeLabel(v.vehicleType)})
-                </option>
-              ))}
-            </select>
+          <div className="mb-3 flex rounded-md border border-neutral-700 p-0.5 text-sm" role="radiogroup" aria-label="Customer">
+            {(
+              [
+                ["existing", "Existing customer"],
+                ["new", "+ New customer"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={mode === k}
+                disabled={createdCustomer !== null}
+                onClick={() => setMode(k)}
+                className={`flex-1 rounded px-3 py-1.5 font-medium transition disabled:cursor-not-allowed ${mode === k ? "bg-red-600 text-white" : "text-neutral-400 hover:text-white"}`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-          {customerId && vehicles.length === 0 && (
-            <p className="mt-2 text-xs text-neutral-500">
-              No vehicles on file —{" "}
-              <Link to={`/customers/${customerId}`} className="text-red-400 hover:underline">
-                add one on the customer's page
-              </Link>
-              .
-            </p>
+          {mode === "existing" ? (
+            <>
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or phone…" className={`mb-2 ${inputCls}`} />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} className={inputCls} aria-label="Customer">
+                <option value="">Select customer… ({filtered.length})</option>
+                {filtered.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} — {c.phone}
+                  </option>
+                ))}
+              </select>
+              <select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} disabled={!customerId} className={`${inputCls} disabled:opacity-40`} aria-label="Vehicle">
+                <option value="">Select vehicle…</option>
+                {vehicles.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.plateNumber} — {v.make} {v.model} ({vehicleTypeLabel(v.vehicleType)})
+                  </option>
+                ))}
+              </select>
+            </div>
+            {customerId && vehicles.length === 0 && (
+              <p className="mt-2 text-xs text-neutral-500">
+                No vehicles on file —{" "}
+                <Link to={`/customers/${customerId}`} className="text-red-400 hover:underline">
+                  add one on the customer's page
+                </Link>
+                .
+              </p>
+            )}
+            </>
+          ) : (
+            <fieldset disabled={createdCustomer !== null} className="space-y-3 disabled:opacity-60">
+              {createdCustomer && (
+                <p className="rounded-md bg-green-950/40 px-3 py-2 text-xs text-green-300 ring-1 ring-green-900">
+                  {createdCustomer.name} is saved as a customer{createdVehicleId ? " with this vehicle" : ""} — finish the booking below.
+                </p>
+              )}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <NameField label="Customer name" required value={nc.name} onChange={(v) => setNc((p) => ({ ...p, name: v }))} />
+                <PhoneField label="Phone (WhatsApp)" required value={nc.phone} onChange={(v) => setNc((p) => ({ ...p, phone: v }))} />
+                <EmailField label="Email (optional)" value={nc.email} onChange={(v) => setNc((p) => ({ ...p, email: v }))} />
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-neutral-300">Town (optional)</label>
+                  <input
+                    value={nc.town}
+                    onChange={(e) => setNc((p) => ({ ...p, town: e.target.value }))}
+                    maxLength={60}
+                    placeholder="Town where the vehicle is, e.g. Kandy"
+                    className={inputCls}
+                  />
+                </div>
+              </div>
+              <div className="space-y-3 rounded-lg border border-neutral-800 p-3">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Vehicle</div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <NameField label="Make" required value={nv.make} onChange={(v) => setNv((p) => ({ ...p, make: v }))} />
+                  <VehicleModelField label="Model" required value={nv.model} onChange={(v) => setNv((p) => ({ ...p, model: v }))} />
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-neutral-300">Year</label>
+                    <input
+                      type="number"
+                      required
+                      min={1900}
+                      max={2100}
+                      step={1}
+                      value={nv.year}
+                      onChange={(e) => setNv((p) => ({ ...p, year: Number(e.target.value) }))}
+                      className={inputCls}
+                    />
+                  </div>
+                  <PlateNumberField label="Plate number" required value={nv.plateNumber} onChange={(v) => setNv((p) => ({ ...p, plateNumber: v }))} />
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-neutral-300">Vehicle type</label>
+                    <select
+                      value={nv.vehicleType}
+                      onChange={(e) => setNv((p) => ({ ...p, vehicleType: e.target.value as VehicleType }))}
+                      className={inputCls}
+                    >
+                      {VEHICLE_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {vehicleTypeLabel(t)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <MileageField label="Mileage" required value={nv.mileage} onChange={(v) => setNv((p) => ({ ...p, mileage: v }))} />
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-neutral-300">Color (optional)</label>
+                    <input value={nv.color} onChange={(e) => setNv((p) => ({ ...p, color: e.target.value }))} className={inputCls} />
+                  </div>
+                </div>
+              </div>
+            </fieldset>
           )}
         </Step>
 
-        <Step n={2} title="Services & packages" hint={vType ? `prices for a ${vType}` : "choose a vehicle to see prices"}>
+        <Step n={2} title="Services & packages" hint={vType ? `prices for a ${vehicleTypeLabel(vType)}` : "choose a vehicle to see prices"}>
           {packages.length > 0 && (
             <div className="mb-3 grid gap-2 sm:grid-cols-2">
               {packages.map((p) => {
@@ -852,7 +984,7 @@ function CreateBookingModal({ onClose, onCreated }: { onClose: () => void; onCre
                     <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-neutral-200 hover:bg-neutral-900">
                       <input type="checkbox" checked={selServices.has(s.id)} onChange={() => toggle(selServices, setSelServices, s.id)} className="accent-red-600" />
                       <span className="flex-1">{s.name}</span>
-                      <span className="text-xs text-neutral-500">{s.durationMinutes}m</span>
+                      <span className="text-xs text-neutral-500">{serviceMinutes(s, vType)}m</span>
                       {price !== null && <span className="w-20 text-right text-xs text-neutral-300">{formatMoney(price)}</span>}
                     </label>
                   );
@@ -874,9 +1006,9 @@ function CreateBookingModal({ onClose, onCreated }: { onClose: () => void; onCre
         {/* Summary */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-black px-4 py-3 ring-1 ring-neutral-800">
           <div className="text-sm text-neutral-300">
-            {vehicle ? (
+            {vehicle || (mode === "new" && nv.plateNumber) ? (
               <>
-                <span className="font-semibold text-white">{vehicle.plateNumber}</span> ·{" "}
+                <span className="font-semibold text-white">{vehicle?.plateNumber ?? nv.plateNumber}</span> ·{" "}
               </>
             ) : null}
             {selServices.size + selPackages.size} item(s)

@@ -124,7 +124,7 @@ export async function createRequest(input: {
       contactPhone: input.contactPhone || null,
       contactEmail: input.contactEmail || null,
       contactVia: via,
-      services: { create: resolved.map((r) => ({ serviceId: r.serviceId, packageId: r.packageId, price: r.price })) },
+      services: { create: resolved.map((r) => ({ serviceId: r.serviceId, packageId: r.packageId, price: r.price, durationMinutes: r.durationMinutes })) },
       activityLogs: { create: { fromStatus: "PENDING", toStatus: "PENDING", notes: "Booking requested by the customer" } },
     },
     include: fullInclude,

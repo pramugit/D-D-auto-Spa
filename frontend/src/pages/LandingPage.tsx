@@ -1,6 +1,8 @@
 import { vehicleTypeLabel } from "../config/vehicleTypes";
 import { useEffect, useRef, useState } from "react";
 import { BRAND, telHref } from "../config/brand";
+import { WelcomeSplash } from "../components/WelcomeSplash";
+import { PoweredBy } from "../components/PoweredBy";
 import { Link } from "react-router-dom";
 import { useCustomerAuth } from "../hooks/useCustomerAuth";
 import { listSiteImages } from "../api/siteImages";
@@ -133,9 +135,12 @@ function CatalogSection({ customerHref }: { customerHref: string }) {
       catalogApi.listPackages(),
     ])
       .then(([cats, services, pkgs]) => {
-        setCategories(
-          cats.map((c) => ({ ...c, services: services.filter((s) => s.categoryId === c.id) })),
-        );
+        const full = services.filter((s) => s.isFullService);
+        setCategories([
+          // Not a real category: full services get their own section, listed first.
+          ...(full.length ? [{ id: "full-services", name: "FULL SERVICES" as ServiceCategory["name"], services: full }] : []),
+          ...cats.map((c) => ({ ...c, services: services.filter((s) => s.categoryId === c.id && !s.isFullService) })),
+        ]);
         setPackages(pkgs.filter((p) => p.active));
       })
       .catch(() => {
@@ -173,7 +178,7 @@ function CatalogSection({ customerHref }: { customerHref: string }) {
                       {s.pricing.map((p) => (
                         <span
                           key={p.id}
-                          className="rounded-md bg-red-950 px-2 py-1 text-xs font-medium text-red-400"
+                          className="rounded-md bg-red-950 px-2 py-1 text-xs font-medium text-white"
                         >
                           {vehicleTypeLabel(p.vehicleType)}: {money(p.price)}
                         </span>
@@ -240,7 +245,7 @@ export function LandingPage() {
   // one place the Back button (see BackButton.tsx) can always land on,
   // so its links just adapt to point at the right place instead. Staff
   // sign-in has no link anywhere on this public page — it's only reachable
-  // by going directly to /staff-portal/login.
+  // by going directly to the private staff URL (see config/portals.ts).
   const customerHref = isCustomerAuthenticated ? "/portal/bookings" : "/portal/login";
   const customerLabel = isCustomerAuthenticated ? "My Bookings" : "Customer Portal";
   const bookLabel = isCustomerAuthenticated ? "My Bookings" : "Book Now";
@@ -250,6 +255,7 @@ export function LandingPage() {
 
   return (
     <div id="top" className="font-display min-h-screen bg-neutral-900 text-white">
+      <WelcomeSplash />
       {/* ---- Pinned top: utility bar + main nav ---- */}
       <div className="sticky top-0 z-50">
       {/* ---- Utility bar ---- */}
@@ -516,6 +522,7 @@ export function LandingPage() {
             </Link>
           </div>
         </div>
+        <PoweredBy className="mx-auto mt-8 max-w-6xl border-t border-neutral-900 pt-6" />
       </footer>
     </div>
   );

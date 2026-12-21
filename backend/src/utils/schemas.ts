@@ -10,6 +10,7 @@ import {
   plateNumberField,
   positiveNumberField,
   priceField,
+  vehicleModelField,
 } from "./validators";
 
 export const staffRoleEnum = z.enum(["ADMIN", "MANAGER", "TECHNICIAN", "RECEPTIONIST"]);
@@ -47,25 +48,33 @@ export const changeCustomerPasswordSchema = z.object({
   newPassword: z.string().min(8),
 });
 
-export const createCustomerSchema = z.object({
+const customerFields = z.object({
   name: nameField(),
   phone: phoneField(),
   email: optionalEmailField(),
   address: z.string().optional(),
+  /** Customer-portal password set by staff; the customer signs in with email + this. */
+  password: z.string().min(8, "Password must be at least 8 characters").optional(),
 });
 
-export const updateCustomerSchema = createCustomerSchema.partial();
+export const createCustomerSchema = customerFields.refine((d) => !d.password || !!d.email, {
+  message: "An email is required to give the customer a portal login",
+  path: ["email"],
+});
+
+export const updateCustomerSchema = customerFields.partial();
 
 export const createVehicleSchema = z.object({
   make: nameField(),
-  model: nameField(),
+  model: vehicleModelField(),
   year: z.number().int().min(1900).max(2100),
   plateNumber: plateNumberField(),
   color: z.string().optional(),
   vehicleType: vehicleTypeEnum,
-  mileage: mileageField().nullable().optional(),
+  mileage: mileageField(),
 });
 
+// Partial so single fields can be patched, but mileage can never be cleared (no null).
 export const updateVehicleSchema = createVehicleSchema.partial();
 
 export const createServiceCategorySchema = z.object({
@@ -80,23 +89,29 @@ export const createServiceCategorySchema = z.object({
 export const servicePricingSchema = z.object({
   vehicleType: vehicleTypeEnum,
   price: priceField(),
+  // Time for this vehicle type; null/omitted = the service's own time.
+  durationMinutes: durationMinutesField().nullable().optional(),
 });
 
+// Normal services need an Exterior/Interior category; full services
+// (engine work) have none — the controller clears it for them.
 export const createServiceSchema = z.object({
-  categoryId: z.string().uuid(),
+  categoryId: z.string().uuid().optional().nullable(),
   name: z.string().min(1),
   description: z.string().optional(),
   durationMinutes: durationMinutesField(),
   active: z.boolean().optional(),
+  isFullService: z.boolean().optional(),
   pricing: z.array(servicePricingSchema).min(1),
-});
+}).refine((v) => v.isFullService || !!v.categoryId, { message: "Select a category", path: ["categoryId"] });
 
 export const updateServiceSchema = z.object({
-  categoryId: z.string().uuid().optional(),
+  categoryId: z.string().uuid().optional().nullable(),
   name: z.string().min(1).optional(),
   description: z.string().optional(),
   durationMinutes: durationMinutesField().optional(),
   active: z.boolean().optional(),
+  isFullService: z.boolean().optional(),
   pricing: z.array(servicePricingSchema).optional(),
 });
 
@@ -156,7 +171,7 @@ export const createWalkInJobSchema = z.object({
   customerId: z.string().uuid(),
   vehicleId: z.string().uuid(),
   items: z.array(bookingLineItemSchema).min(1),
-  mileage: mileageField().optional(),
+  mileage: mileageField(),
 });
 
 export const availabilityQuerySchema = z.object({
@@ -418,6 +433,9 @@ const staffDetailsFields = {
 export const createUserSchema = registerStaffSchema.extend({
   hourlyRate: priceField().optional(),
   monthlySalary: priceField().optional(),
+  payType: z.enum(["MONTHLY", "WEEKLY", "DAILY"]).optional(),
+  dailyRate: priceField().optional(),
+  weeklyRate: priceField().optional(),
   ...staffDetailsFields,
 });
 export const updateUserSchema = z.object({
@@ -428,6 +446,9 @@ export const updateUserSchema = z.object({
   password: z.string().min(8).optional(),
   hourlyRate: priceField().nullable().optional(),
   monthlySalary: priceField().nullable().optional(),
+  payType: z.enum(["MONTHLY", "WEEKLY", "DAILY"]).optional(),
+  dailyRate: priceField().nullable().optional(),
+  weeklyRate: priceField().nullable().optional(),
   active: z.boolean().optional(),
   ...staffDetailsFields,
 });
@@ -639,3 +660,40 @@ export const proposeTimeSchema = z.object({
 export const askAnotherTimeSchema = z.object({
   message: z.string().trim().max(300).optional(),
 });
+
+// ── Full service records ──
+export const usagePatternEnum = z.enum(["HIGH", "NORMAL", "LOW"]);
+export const oilTypeEnum = z.enum(["MINERAL", "SEMI_SYNTHETIC", "FULLY_SYNTHETIC"]);
+export const fullServiceStageEnum = z.enum(["WAITING", "IN_PROGRESS", "QUALITY_CHECK", "READY", "COMPLETED"]);
+
+const optionalNote = (max: number) => noteField(max).nullable().optional();
+const fullServiceFields = {
+  bookingId: z.string().uuid().nullable().optional(),
+  serviceId: z.string().uuid().optional(),
+  odometerKm: mileageField(),
+  usagePattern: usagePatternEnum,
+  oilType: oilTypeEnum,
+  oilGrade: z.string().trim().min(1, "Oil grade is required").max(30).regex(/^[A-Za-z0-9 .\-/+]+$/, "Use letters, numbers and - / . only (e.g. 10W-40)"),
+  oilBrand: z.string().trim().max(60).regex(/^[^<>]*$/).nullable().optional(),
+  oilLiters: z.number().min(0.1, "Liters must be more than 0").max(60, "That looks like too many liters").nullable().optional(),
+  oilFilterReplaced: z.boolean().optional(),
+  airFilterReplaced: z.boolean().optional(),
+  intervalKm: z.number().int().min(500, "Interval must be at least 500 km").max(50_000, "Interval looks too high").nullable().optional(),
+  warningLights: z.array(z.string().trim().min(1).max(40).regex(/^[^<>]*$/)).max(20).optional(),
+  dashboardPhotoUrl: z.string().regex(/^\/uploads\/photos\/[\w.-]+$/, "Invalid photo").nullable().optional(),
+  serviceHistoryNotes: optionalNote(1000),
+  mechanicNotes: optionalNote(1000),
+  customerInstructions: optionalNote(1000),
+};
+
+export const createFullServiceSchema = z.object({ vehicleId: z.string().uuid(), ...fullServiceFields });
+export const updateFullServiceSchema = z.object(fullServiceFields).partial();
+export const previewFullServiceSchema = z.object({
+  vehicleId: z.string().uuid(),
+  recordId: z.string().uuid().optional(),
+  odometerKm: mileageField(),
+  usagePattern: usagePatternEnum,
+  oilType: oilTypeEnum,
+  intervalKm: fullServiceFields.intervalKm,
+});
+export const fullServiceStageSchema = z.object({ stage: fullServiceStageEnum, sendReport: z.boolean().optional() });

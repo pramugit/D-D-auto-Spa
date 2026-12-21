@@ -5,7 +5,10 @@ import * as customersApi from "../api/customers";
 import type { Customer, VehicleType } from "../api/types";
 import { apiErrorMessage } from "../api/client";
 import { Modal } from "../components/Modal";
-import { EmailField, MileageField, NameField, PhoneField, PlateNumberField, mileageValue } from "../components/FormFields";
+import { PortalLoginFields, emptyPortalLogin, portalLoginError, type PortalLogin } from "../components/PortalLoginFields";
+import { useAuth } from "../hooks/useAuth";
+import { canEdit } from "../config/permissions";
+import { EmailField, MileageField, NameField, VehicleModelField, PhoneField, PlateNumberField, mileageValue } from "../components/FormFields";
 
 
 export function CustomersPage() {
@@ -249,6 +252,11 @@ function CreateCustomerModal({ onClose, onCreated }: { onClose: () => void; onCr
   const [color, setColor] = useState("");
   const [mileage, setMileage] = useState("");
   const [vehicleType, setVehicleType] = useState<VehicleType>("SEDAN");
+  const [login, setLogin] = useState<PortalLogin>(emptyPortalLogin);
+  const [savedCustomer, setSavedCustomer] = useState<Customer | null>(null);
+  const { user } = useAuth();
+  // Only admins (customersVehicles.edit) may set portal passwords — matches the backend.
+  const canSetLogin = !!user && canEdit(user.role, "customersVehicles");
 
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -256,6 +264,11 @@ function CreateCustomerModal({ onClose, onCreated }: { onClose: () => void; onCr
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    const loginError = portalLoginError(login, email);
+    if (loginError) {
+      setError(loginError);
+      return;
+    }
     // A customer record with no vehicle on file isn't useful in this shop
     // (every booking/job card hangs off a vehicle) — so the vehicle fields
     // below are mandatory, not an optional add-on.
@@ -265,12 +278,17 @@ function CreateCustomerModal({ onClose, onCreated }: { onClose: () => void; onCr
     }
     setSaving(true);
     try {
-      const customer = await customersApi.createCustomer({
-        name,
-        phone,
-        email: email || undefined,
-        address: address || undefined,
-      });
+      // If the customer saved but the vehicle didn't, a retry only adds the vehicle.
+      const customer =
+        savedCustomer ??
+        (await customersApi.createCustomer({
+          name,
+          phone,
+          email: email || undefined,
+          address: address || undefined,
+          password: login.password || undefined,
+        }));
+      setSavedCustomer(customer);
       // Same customer-creation flow, extended: adding the first vehicle
       // right here (instead of a separate trip to the customer detail
       // page) so both are captured in one action, exactly like the
@@ -300,13 +318,17 @@ function CreateCustomerModal({ onClose, onCreated }: { onClose: () => void; onCr
         <PhoneField label="Phone" required value={phone} onChange={setPhone} />
         <EmailField label="Email (optional)" value={email} onChange={setEmail} />
         <div>
-          <label className="mb-1 block text-sm font-medium text-neutral-300">Address (optional)</label>
+          <label className="mb-1 block text-sm font-medium text-neutral-300">Town (optional)</label>
           <input
             value={address}
             onChange={(e) => setAddress(e.target.value)}
+            maxLength={60}
+            placeholder="Town where the vehicle is, e.g. Kandy"
             className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
           />
         </div>
+
+        {canSetLogin && <PortalLoginFields value={login} onChange={setLogin} />}
 
         <label className="flex items-center gap-2 border-t border-neutral-800 pt-3 text-sm font-semibold text-neutral-200">
           <input type="checkbox" checked disabled />
@@ -316,7 +338,7 @@ function CreateCustomerModal({ onClose, onCreated }: { onClose: () => void; onCr
         <div className="space-y-3 rounded-xl border border-red-900/50 bg-black p-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <NameField label="Make" required value={make} onChange={setMake} />
-            <NameField label="Model" required value={model} onChange={setModel} />
+            <VehicleModelField label="Model" required value={model} onChange={setModel} />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -343,7 +365,7 @@ function CreateCustomerModal({ onClose, onCreated }: { onClose: () => void; onCr
                 className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm"
               />
             </div>
-            <MileageField label="Mileage (optional)" value={mileage} onChange={setMileage} />
+            <MileageField label="Mileage" required value={mileage} onChange={setMileage} />
             <div>
               <label className="mb-1 block text-sm font-medium text-neutral-300">Vehicle Type</label>
               <select
@@ -361,6 +383,11 @@ function CreateCustomerModal({ onClose, onCreated }: { onClose: () => void; onCr
           </div>
         </div>
 
+        {savedCustomer && (
+          <div className="rounded-md bg-neutral-900 px-3 py-2 text-xs text-neutral-300 ring-1 ring-neutral-800">
+            Customer {savedCustomer.name} is saved — fix the vehicle details and save again.
+          </div>
+        )}
         {error && <div className="rounded-md bg-red-950 px-3 py-2 text-sm text-red-300 ring-1 ring-red-900">{error}</div>}
         <button
           type="submit"

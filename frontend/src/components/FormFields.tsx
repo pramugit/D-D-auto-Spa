@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { formatName, formatPlateNumber, validateEmail, validateName, validatePhone, validatePlateNumber } from "../utils/validators";
+import {
+  formatName,
+  formatPlateNumber,
+  formatVehicleModel,
+  validateEmail,
+  validateName,
+  validatePhone,
+  validatePlateNumber,
+  validateVehicleModel,
+} from "../utils/validators";
 
 interface FieldProps {
   label?: string;
@@ -28,6 +37,31 @@ export function NameField({ label, value, onChange, required, placeholder, class
         onBlur={() => {
           setTouched(true);
           if (value.trim()) onChange(formatName(value));
+        }}
+        className={`${baseInputClass} ${error ? "border-red-800" : ""}`}
+      />
+      {error && <div className="mt-1 text-xs text-red-600">{error}</div>}
+    </div>
+  );
+}
+
+/** Vehicle model: letters, numbers, spaces and symbols ("CR-V 1.5", "GT86"); case kept as typed. */
+export function VehicleModelField({ label, value, onChange, required, placeholder, className }: FieldProps) {
+  const [touched, setTouched] = useState(false);
+  const error = touched ? validateVehicleModel(value) : null;
+
+  return (
+    <div className={className}>
+      {label && <label className="mb-1 block text-sm font-medium text-neutral-300">{label}</label>}
+      <input
+        required={required}
+        value={value}
+        maxLength={60}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value.replace(/[<>]/g, ""))}
+        onBlur={() => {
+          setTouched(true);
+          if (value.trim()) onChange(formatVehicleModel(value));
         }}
         className={`${baseInputClass} ${error ? "border-red-800" : ""}`}
       />

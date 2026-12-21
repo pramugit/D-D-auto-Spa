@@ -621,7 +621,7 @@ export function DamageInspectionDiagram({
               <input
                 type="number"
                 min={0}
-                step="0.01"
+                step="1"
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
                 className="w-32 rounded-md border border-neutral-700 px-2 py-1.5 text-sm focus:border-red-600 focus:outline-none"

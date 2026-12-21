@@ -15,7 +15,7 @@ router.get("/:key", asyncHandler(controller.get));
 router.put(
   "/:key",
   authenticate,
-  requireRole(["ADMIN"]),
+  requireRole(["ADMIN"]), // Website Gallery: PERMISSIONS.siteGallery.edit (manager is view-only)
   // Each key has its own shape: "landing" is the public site's content,
   // "payment-qr" is the shop's scan-to-pay QR image shown at the counter.
   (req, res, next) =>
@@ -28,7 +28,7 @@ router.put(
 router.post(
   "/upload-image",
   authenticate,
-  requireRole(["ADMIN"]),
+  requireRole(["ADMIN"]), // Website Gallery: PERMISSIONS.siteGallery.edit (manager is view-only)
   uploadContentImage.single("image"),
   asyncHandler(controller.uploadImage),
 );

@@ -4,15 +4,17 @@ import { useAuth } from "../hooks/useAuth";
 import type { StaffRole } from "../api/types";
 import { PERMISSIONS, type PermissionSection } from "../config/permissions";
 import { BackButton } from "./BackButton";
+import { PoweredBy } from "./PoweredBy";
 import { BRAND } from "../config/brand";
+import { STAFF_LOGIN_PATH } from "../config/portals";
+import { NotificationBell, NotificationToasts, useJobNotificationFeed } from "./JobNotificationAlerts";
 
 interface NavItem {
   to: string;
   label: string;
   section?: PermissionSection;
-  // Only for the one nav item ("Reports") that isn't part of the
-  // permissions matrix's 8 sections — an explicit admin-only exception,
-  // same as its backend route.
+  // For nav items outside the permissions matrix ("Reports", "My Salary"),
+  // same role lists as their routes.
   rolesOverride?: StaffRole[];
 }
 
@@ -21,16 +23,18 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/daily-jobs", label: "Daily Jobs", section: "jobBoard" },
   { to: "/bookings", label: PERMISSIONS.bookings.label, section: "bookings" },
   { to: "/job-board", label: PERMISSIONS.jobBoard.label, section: "jobBoard" },
+  { to: "/full-services", label: "Full Services", section: "serviceCatalog" },
   { to: "/job-notifications", label: PERMISSIONS.jobNotifications.label, section: "jobNotifications" },
   { to: "/invoices", label: PERMISSIONS.invoicesPayments.label, section: "invoicesPayments" },
   { to: "/catalog", label: PERMISSIONS.serviceCatalog.label, section: "serviceCatalog" },
   { to: "/inventory", label: PERMISSIONS.inventory.label, section: "inventory" },
   { to: "/ops-dashboard", label: PERMISSIONS.opsDashboard.label, section: "opsDashboard" },
-  { to: "/reports", label: "Reports", rolesOverride: ["ADMIN"] },
+  { to: "/reports", label: "Reports", rolesOverride: ["ADMIN", "MANAGER"] },
   { to: "/users", label: PERMISSIONS.staff.label, section: "staff" },
   { to: "/attendance", label: PERMISSIONS.attendance.label, section: "attendance" },
   { to: "/payroll", label: PERMISSIONS.payroll.label, section: "payroll" },
   { to: "/site-gallery", label: PERMISSIONS.siteGallery.label, section: "siteGallery" },
+  { to: "/my-salary", label: "My Salary", rolesOverride: ["TECHNICIAN"] },
 ];
 
 function isVisible(item: NavItem, role: StaffRole): boolean {
@@ -50,11 +54,15 @@ export function AppLayout() {
   }, [location.pathname]);
 
   const visibleItems = user ? NAV_ITEMS.filter((item) => isVisible(item, user.role)) : [];
+  const canSeeJobNotifications = !!user && PERMISSIONS.jobNotifications.view.includes(user.role);
+  const feed = useJobNotificationFeed(user?.id, canSeeJobNotifications);
 
   return (
     <div className="min-h-screen bg-black lg:flex">
       <div className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-neutral-800 bg-black px-4 py-3 lg:hidden">
         <img src={BRAND.logo} alt={BRAND.name} className="h-9 w-auto" />
+        <div className="flex items-center gap-2">
+          {canSeeJobNotifications && <NotificationBell feed={feed} align="right" />}
         <button
           onClick={() => setNavOpen(true)}
           aria-label="Open menu"
@@ -64,6 +72,7 @@ export function AppLayout() {
             <path strokeLinecap="round" d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </button>
+        </div>
       </div>
 
       {navOpen && (
@@ -90,6 +99,20 @@ export function AppLayout() {
             </svg>
           </button>
         </div>
+        {canSeeJobNotifications && (
+          <div className="hidden items-center justify-between border-b border-neutral-800 px-4 py-2.5 lg:flex">
+            <span className="text-xs text-neutral-400">
+              {feed.unread > 0 ? (
+                <span className="font-medium text-red-400">
+                  {feed.unread} new notification{feed.unread > 1 ? "s" : ""}
+                </span>
+              ) : (
+                "Notifications"
+              )}
+            </span>
+            <NotificationBell feed={feed} />
+          </div>
+        )}
         <nav className="flex-1 space-y-1 p-3">
           {visibleItems.map((item) => (
             <NavLink
@@ -101,7 +124,12 @@ export function AppLayout() {
                 }`
               }
             >
-              {item.label}
+              <span className="flex items-center justify-between gap-2">
+                {item.label}
+                {item.to === "/job-notifications" && feed.unread > 0 && (
+                  <span className="rounded-full bg-red-600 px-1.5 text-[11px] font-bold text-white">{feed.unread > 99 ? "99+" : feed.unread}</span>
+                )}
+              </span>
             </NavLink>
           ))}
         </nav>
@@ -109,18 +137,25 @@ export function AppLayout() {
           <div className="mb-2 truncate text-sm text-neutral-200">{user?.name}</div>
           <div className="mb-3 text-xs text-neutral-400">{user?.role}</div>
           <button
-            onClick={logout}
+            onClick={() => {
+              // Clear the session, then load the staff sign-in page directly
+              // (a full load, so the signed-out redirect home can't win).
+              logout();
+              window.location.replace(STAFF_LOGIN_PATH);
+            }}
             className="w-full rounded-md border border-neutral-700 px-3 py-1.5 text-sm text-neutral-300 transition hover:bg-red-950 hover:text-white"
           >
             Log out
           </button>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 p-4 sm:p-6">
-        <div key={location.pathname} className="animate-fade-in-up">
+      {canSeeJobNotifications && <NotificationToasts feed={feed} />}
+      <main className="flex min-w-0 flex-1 flex-col p-4 sm:p-6">
+        <div key={location.pathname} className="animate-fade-in-up flex-1">
           <BackButton />
           <Outlet />
         </div>
+        <PoweredBy className="mt-10" />
       </main>
     </div>
   );

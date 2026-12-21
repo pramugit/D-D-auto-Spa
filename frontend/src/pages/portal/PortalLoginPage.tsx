@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { BRAND } from "../../config/brand";
+import { PoweredBy } from "../../components/PoweredBy";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useCustomerAuth } from "../../hooks/useCustomerAuth";
 import { apiErrorMessage } from "../../api/client";
@@ -37,7 +38,7 @@ export function PortalLoginPage() {
   }
 
   return (
-    <div className="font-display flex min-h-screen items-center justify-center bg-black px-4">
+    <div className="font-display relative flex min-h-screen items-center justify-center bg-black px-4 py-10">
       <div className="animate-fade-in-up w-full max-w-sm rounded-xl border border-neutral-800 bg-neutral-900 p-6 shadow-sm">
         <Link
           to="/"
@@ -89,6 +90,7 @@ export function PortalLoginPage() {
           {mode === "login" ? "New here? Create an account" : "Already have an account? Sign in"}
         </button>
       </div>
+      <PoweredBy className="absolute inset-x-0 bottom-3 px-4" />
     </div>
   );
 }

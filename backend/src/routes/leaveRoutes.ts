@@ -16,14 +16,17 @@ import { leaveDays } from "../services/staffService";
 const router = Router();
 router.use(authenticate, requireStaff);
 
-const isManager = (req: Request) => req.user?.type === "staff" && ["ADMIN", "MANAGER"].includes(req.user.role);
+// Manager can see everyone's leave but is view-only: only admin records
+// leave for others, approves/rejects, or cancels someone else's request.
+const canSeeAll = (req: Request) => req.user?.type === "staff" && ["ADMIN", "MANAGER"].includes(req.user.role);
+const isManager = (req: Request) => req.user?.type === "staff" && req.user.role === "ADMIN";
 const include = { user: { select: { id: true, name: true, role: true } }, decidedBy: { select: { name: true } } };
 
 router.get(
   "/",
   asyncHandler(async (req: Request, res: Response) => {
     const status = typeof req.query.status === "string" ? (req.query.status as "PENDING" | "APPROVED" | "REJECTED") : undefined;
-    const userId = isManager(req) ? (typeof req.query.userId === "string" ? req.query.userId : undefined) : req.user!.sub;
+    const userId = canSeeAll(req) ? (typeof req.query.userId === "string" ? req.query.userId : undefined) : req.user!.sub;
     const leaves = await prisma.staffLeave.findMany({
       where: { ...(status ? { status } : {}), ...(userId ? { userId } : {}) },
       orderBy: [{ status: "asc" }, { startDate: "desc" }],
@@ -64,7 +67,7 @@ router.patch(
   "/:id/decide",
   validateBody(leaveDecisionSchema),
   asyncHandler(async (req: Request, res: Response) => {
-    if (!isManager(req)) throw new AppError(403, "Only an admin or manager can approve leave");
+    if (!isManager(req)) throw new AppError(403, "Only an admin can approve leave");
     const leave = await prisma.staffLeave.findUnique({ where: { id: req.params.id } });
     if (!leave) throw new AppError(404, "Leave not found");
     const updated = await prisma.staffLeave.update({

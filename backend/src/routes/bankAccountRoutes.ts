@@ -10,7 +10,7 @@ const router = Router();
 // Stricter than invoicesPayments.edit (which includes RECEPTIONIST) —
 // managing where customer money gets sent is a fraud-prevention checkpoint,
 // same reasoning as payment verification, so it stays its own explicit rule.
-const manage = requireRole(["ADMIN", "MANAGER"]);
+const manage = requireRole(["ADMIN", "RECEPTIONIST"]); // Invoices & Payments edit (manager is view-only)
 
 router.use(authenticate);
 

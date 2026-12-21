@@ -39,6 +39,8 @@ export function AttendancePage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const canSeeAll = user && (user.role === "ADMIN" || user.role === "MANAGER");
+  // Manager can see everything here but is view-only.
+  const canAct = user?.role === "ADMIN";
   const [myLeaves, setMyLeaves] = useState<StaffLeave[]>([]);
   const [pendingLeaves, setPendingLeaves] = useState<StaffLeave[]>([]);
 
@@ -97,7 +99,7 @@ export function AttendancePage() {
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-white">Attendance</h1>
-        {canSeeAll && (
+        {canAct && (
           <Link
             to="/attendance/kiosk"
             className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
@@ -176,7 +178,7 @@ export function AttendancePage() {
         </div>
       </div>
 
-      {canSeeAll && pendingLeaves.length > 0 && (
+      {canAct && pendingLeaves.length > 0 && (
         <div className="mb-6 rounded-lg border border-yellow-900 bg-yellow-950/20 p-5">
           <h2 className="mb-2 text-sm font-semibold uppercase text-yellow-400">Leave requests waiting ({pendingLeaves.length})</h2>
           <ul className="divide-y divide-neutral-800 text-sm">

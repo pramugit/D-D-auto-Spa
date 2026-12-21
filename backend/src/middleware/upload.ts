@@ -72,11 +72,3 @@ export const uploadDamagePhoto = multer({
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: fileFilterFor(IMAGE_MIME_TYPES, IMAGE_EXTENSIONS, "image (jpg, png, webp, gif)"),
 });
-
-// Supplier bill / stock list for the Inventory import (PDF or photo). Kept
-// in memory only — it's read once by the scanner and never stored/served.
-export const uploadStockDocument = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 15 * 1024 * 1024 },
-  fileFilter: fileFilterFor(SLIP_MIME_TYPES, SLIP_EXTENSIONS, "PDF or JPG/PNG/WEBP image"),
-});

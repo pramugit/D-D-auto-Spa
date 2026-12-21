@@ -68,6 +68,17 @@ export async function createInvoiceForJobCard(jobCardId: string, taxRate?: numbe
 }
 
 /**
+ * Drafts the invoice for a booking's job card if it doesn't have one yet.
+ * Called whenever a job reaches QUALITY_CHECK, whether it was moved there
+ * from the job board/bookings or by its linked full service.
+ */
+export async function ensureInvoiceForBooking(bookingId: string) {
+  const jobCard = await prisma.jobCard.findUnique({ where: { bookingId }, include: { invoice: true } });
+  if (!jobCard) return null;
+  return jobCard.invoice ?? createInvoiceForJobCard(jobCard.id);
+}
+
+/**
  * Keeps an already-generated invoice's totals in sync after a customer
  * approves/declines an additional-repair offer, or staff records an
  * external purchase — both can happen after the invoice was auto-drafted
@@ -129,7 +140,7 @@ const LOYALTY_POINTS_PER_CURRENCY_UNIT = 1;
 export async function reconcileInvoiceStatus(invoiceId: string, verifiedByUserId: string | null = null) {
   const invoice = await prisma.invoice.findUnique({
     where: { id: invoiceId },
-    include: { jobCard: { include: { booking: true } } },
+    include: { jobCard: { include: { booking: { include: { fullServiceRecord: { select: { stage: true } } } } } } },
   });
   if (!invoice) throw new AppError(404, "Invoice not found");
 
@@ -152,8 +163,11 @@ export async function reconcileInvoiceStatus(invoiceId: string, verifiedByUserId
     // Walk-ins (Daily Jobs) are NOT auto-completed — staff press
     // "Completed" themselves once the customer has paid and the vehicle
     // is handed over (see transitionBookingStatus).
+    // Exception: a walk-in whose full service was already handed over
+    // (completed with a balance due) has nothing left to wait for.
     const bookingStatus = invoice.jobCard.booking.status;
-    if (!invoice.jobCard.booking.isWalkIn && BOOKING_STATUS_TRANSITIONS[bookingStatus]?.includes("COMPLETED")) {
+    const handedOver = invoice.jobCard.booking.fullServiceRecord?.stage === "COMPLETED";
+    if ((!invoice.jobCard.booking.isWalkIn || handedOver) && BOOKING_STATUS_TRANSITIONS[bookingStatus]?.includes("COMPLETED")) {
       await transitionBookingStatus(invoice.jobCard.booking.id, "COMPLETED", {
         userId: verifiedByUserId,
         notes: "Auto-completed: invoice paid in full",

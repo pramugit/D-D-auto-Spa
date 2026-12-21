@@ -22,6 +22,7 @@ export async function deleteCategory(id: string): Promise<void> {
 export interface ServicePricingInput {
   vehicleType: VehicleType;
   price: number;
+  durationMinutes?: number | null;
 }
 
 export async function listServices(params?: { categoryId?: string; active?: boolean }): Promise<Service[]> {
@@ -30,10 +31,11 @@ export async function listServices(params?: { categoryId?: string; active?: bool
 }
 
 export async function createService(input: {
-  categoryId: string;
+  categoryId?: string;
   name: string;
   description?: string;
   durationMinutes: number;
+  isFullService?: boolean;
   pricing: ServicePricingInput[];
 }): Promise<Service> {
   const { data } = await apiClient.post<Service>("/services", input);

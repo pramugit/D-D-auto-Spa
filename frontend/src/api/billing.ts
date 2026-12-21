@@ -1,8 +1,8 @@
 import { apiClient } from "./client";
 import type { Invoice, PaymentMethod } from "./types";
 
-export async function listInvoices(status?: string): Promise<Invoice[]> {
-  const { data } = await apiClient.get<Invoice[]>("/invoices", { params: status ? { status } : undefined });
+export async function listInvoices(status?: string, kind?: "full-service"): Promise<Invoice[]> {
+  const { data } = await apiClient.get<Invoice[]>("/invoices", { params: { ...(status ? { status } : {}), ...(kind ? { kind } : {}) } });
   return data;
 }
 

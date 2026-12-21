@@ -4,11 +4,12 @@ import { authenticate, requireCustomer } from "../middleware/auth";
 import { validateBody } from "../middleware/validate";
 import { changeCustomerPasswordSchema, loginSchema, registerCustomerSchema } from "../utils/schemas";
 import { asyncHandler } from "../middleware/errorHandler";
+import { loginLockout } from "../middleware/loginLockout";
 
 const router = Router();
 
 router.post("/register", validateBody(registerCustomerSchema), asyncHandler(controller.register));
-router.post("/login", validateBody(loginSchema), asyncHandler(controller.login));
+router.post("/login", loginLockout("customer"), validateBody(loginSchema), asyncHandler(controller.login));
 router.patch(
   "/change-password",
   authenticate,

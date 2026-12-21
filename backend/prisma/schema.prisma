@@ -142,6 +142,8 @@ enum NotificationType {
   PHOTO_UPDATE
   GENERAL
   INSPECTION_REPORT
+  SERVICE_REPORT
+  SERVICE_REMINDER
 }
 
 enum NotificationChannel {
@@ -173,6 +175,12 @@ enum JobNotificationType {
   INSPECTION_CONFIRMED
 }
 
+enum PayType {
+  MONTHLY
+  WEEKLY
+  DAILY
+}
+
 enum SalaryPaymentStatus {
   PENDING
   PAID
@@ -181,26 +189,34 @@ enum SalaryPaymentStatus {
 // ---------- Models ----------
 
 model User {
-  id            String    @id @default(uuid())
-  name          String
-  email         String    @unique
-  phone         String?
-  passwordHash  String
+  id                         String    @id @default(uuid())
+  name                       String
+  email                      String    @unique
+  phone                      String?
+  passwordHash               String
   // 4-digit PIN that unlocks the Inventory section (bcrypt hash; null =
   // not set yet). Consecutive wrong guesses are counted so a 4-digit
   // space can't be brute-forced — see webauthnController.unlockWithPin.
   inventoryPinHash           String?
   inventoryPinFailedAttempts Int       @default(0)
-  role          StaffRole @default(TECHNICIAN)
+  role                       StaffRole @default(TECHNICIAN)
   // Only meaningful for TECHNICIAN role; null means "no rate set" and is
   // treated as 0 labor cost everywhere it's used, never an error.
-  hourlyRate    Decimal?  @db.Decimal(10, 2)
+  hourlyRate                 Decimal?  @db.Decimal(10, 2)
   // A fixed monthly wage, independent of hourlyRate (which only feeds
   // job-card labor costing). Null means "not on payroll yet" — payroll
   // generation skips a staff member with no monthlySalary set rather
   // than defaulting them to 0.
-  monthlySalary Decimal?  @db.Decimal(10, 2)
-  createdAt     DateTime  @default(now())
+  monthlySalary              Decimal?  @db.Decimal(10, 2)
+  // MONTHLY = fixed monthlySalary, unpaid days deducted. DAILY = paid
+  // dailyRate per day worked (plus paid leave days); payroll skips a
+  // DAILY staff member with no dailyRate set. WEEKLY = fixed weeklyRate
+  // for a Mon–Sat week, paid in the monthly payroll as weeklyRate ÷ 6 per
+  // working day, unpaid days deducted.
+  payType                    PayType   @default(MONTHLY)
+  dailyRate                  Decimal?  @db.Decimal(10, 2)
+  weeklyRate                 Decimal?  @db.Decimal(10, 2)
+  createdAt                  DateTime  @default(now())
 
   // ── Staff management ──
   // Deactivated staff can't log in; their history (attendance, payroll,
@@ -235,6 +251,7 @@ model User {
   leaves               StaffLeave[]         @relation("LeaveOf")
   leavesDecided        StaffLeave[]         @relation("LeaveDecidedBy")
   stockMovements       StockMovement[]
+  fullServicesCreated  FullServiceRecord[]  @relation("FullServiceCreatedBy")
 
   @@map("users")
 }
@@ -249,9 +266,10 @@ model Customer {
   loyaltyPoints Int      @default(0)
   createdAt     DateTime @default(now())
 
-  vehicles      Vehicle[]
-  bookings      Booking[]
-  notifications Notification[]
+  vehicles       Vehicle[]
+  bookings       Booking[]
+  notifications  Notification[]
+  serviceRecords FullServiceRecord[]
 
   @@map("customers")
 }
@@ -269,7 +287,8 @@ model Vehicle {
   /// Latest odometer reading in km (updated at each visit).
   mileage     Int?
 
-  bookings Booking[]
+  bookings       Booking[]
+  serviceRecords FullServiceRecord[]
 
   @@index([customerId])
   @@map("vehicles")
@@ -285,13 +304,18 @@ model ServiceCategory {
 }
 
 model Service {
-  id              String          @id @default(uuid())
-  categoryId      String
-  category        ServiceCategory @relation(fields: [categoryId], references: [id])
+  id              String           @id @default(uuid())
+  // Exterior / Interior. Null only for full services (engine work), which
+  // don't belong to either.
+  categoryId      String?
+  category        ServiceCategory? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   name            String
   description     String?
   durationMinutes Int
-  active          Boolean         @default(true)
+  active          Boolean          @default(true)
+  // Listed under the Catalog's "Full Services" tab instead of "Services".
+  // Otherwise an ordinary service: priced, booked and invoiced the same way.
+  isFullService   Boolean          @default(false)
 
   pricing         ServicePricing[]
   bookingServices BookingService[]
@@ -310,6 +334,9 @@ model ServicePricing {
   service     Service     @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   vehicleType VehicleType
   price       Decimal     @db.Decimal(10, 2)
+  // How long this service takes on this vehicle type. Null = the
+  // service's own durationMinutes.
+  durationMinutes Int?
 
   @@unique([serviceId, vehicleType])
   @@map("service_pricing")
@@ -398,9 +425,10 @@ model Booking {
   currentOwnerUserId String?
   currentOwner       User?   @relation("BookingCurrentOwner", fields: [currentOwnerUserId], references: [id])
 
-  services     BookingService[]
-  jobCard      JobCard?
-  activityLogs BookingActivityLog[]
+  services          BookingService[]
+  jobCard           JobCard?
+  activityLogs      BookingActivityLog[]
+  fullServiceRecord FullServiceRecord?
 
   @@index([customerId])
   @@index([vehicleId])
@@ -440,6 +468,10 @@ model BookingService {
   packageId String?
   package   ServicePackage? @relation(fields: [packageId], references: [id])
   price     Decimal         @db.Decimal(10, 2)
+  // Snapshot of how long this line takes for the booked vehicle's type,
+  // like price. Null on lines booked before per-vehicle-type times —
+  // durationService falls back to the service/package time.
+  durationMinutes Int?
 
   @@index([bookingId])
   @@map("booking_services")
@@ -528,13 +560,13 @@ model DamageInspection {
 // config/permissions.ts's damageTypes section) — so staff pick from a
 // dropdown instead of free-typing a price every time.
 model DamageType {
-  id           String              @id @default(uuid())
-  name         String              @unique
-  defaultPrice Decimal             @db.Decimal(10, 2)
+  id            String              @id @default(uuid())
+  name          String              @unique
+  defaultPrice  Decimal             @db.Decimal(10, 2)
   /// Minutes to repair one marked spot of this damage (adds to the job's time).
-  repairMinutes Int                @default(30)
-  category     ServiceCategoryName
-  createdAt    DateTime            @default(now())
+  repairMinutes Int                 @default(30)
+  category      ServiceCategoryName
+  createdAt     DateTime            @default(now())
 
   markings DamageMarking[]
 
@@ -870,7 +902,14 @@ model SalaryPayment {
   user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   // First-of-month date representing the paid month, e.g. 2026-09-01.
   month            DateTime            @db.Date
+  // MONTHLY: baseSalary = the monthly salary snapshot. DAILY: dailyRate is
+  // the snapshot and baseSalary = paid days × dailyRate, recalculated with
+  // the rest of the row while PENDING. WEEKLY: weeklyRate is the snapshot
+  // and baseSalary = weeklyRate ÷ 6 × the month's working days.
   baseSalary       Decimal             @db.Decimal(10, 2)
+  payType          PayType             @default(MONTHLY)
+  dailyRate        Decimal?            @db.Decimal(10, 2)
+  weeklyRate       Decimal?            @db.Decimal(10, 2)
   // Worked out from attendance + leave when payroll is generated (and
   // recalculated while still PENDING). See payrollService.
   workingDays      Int                 @default(0)
@@ -933,4 +972,84 @@ model StaffLeave {
 
   @@index([userId, startDate])
   @@map("staff_leaves")
+}
+
+// ── Full service records (Full Services page) ──
+// One row per engine/oil full service. Captures the intake (odometer,
+// usage pattern, warning lights), what went in (oil, filters), the
+// mechanic's findings, and the "whichever comes first" next-service
+// target (km OR date) that drives the windshield sticker, the WhatsApp
+// service report and the automatic reminder. See fullServiceService.ts.
+enum UsagePattern {
+  HIGH // daily high running
+  NORMAL // normal / regular running
+  LOW // weekend / occasional running
+}
+
+enum OilType {
+  MINERAL
+  SEMI_SYNTHETIC
+  FULLY_SYNTHETIC
+}
+
+enum FullServiceStage {
+  WAITING // intake & inspection
+  IN_PROGRESS
+  QUALITY_CHECK // sticker printed here
+  READY
+  COMPLETED // handed over; report sent, reminder scheduled
+}
+
+model FullServiceRecord {
+  id         String           @id @default(uuid())
+  customerId String
+  customer   Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  vehicleId  String
+  vehicle    Vehicle          @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  stage      FullServiceStage @default(WAITING)
+  // The booking / walk-in job this service is done under — its job card's
+  // invoice is the bill quoted in the WhatsApp service report.
+  bookingId  String?          @unique
+  booking    Booking?         @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  // A. Vehicle & usage
+  odometerKm   Int
+  usagePattern UsagePattern
+
+  // B. Oil & filters
+  oilType           OilType
+  oilGrade          String // e.g. "10W-40"
+  oilBrand          String?
+  oilLiters         Decimal? @db.Decimal(5, 2)
+  oilFilterReplaced Boolean  @default(false)
+  airFilterReplaced Boolean  @default(false)
+
+  // C. Technical check & notes
+  warningLights        String[]
+  dashboardPhotoUrl    String?
+  serviceHistoryNotes  String?
+  mechanicNotes        String?
+  customerInstructions String?
+
+  // Calculated "whichever comes first" target (stored so the sticker,
+  // report and reminder all agree even if the rules change later).
+  intervalKm      Int
+  timeLimitMonths Int
+  avgDailyKm      Decimal? @db.Decimal(8, 2) // from the previous visit, when known
+  nextServiceKm   Int
+  nextServiceDate DateTime @db.Date
+  reminderDate    DateTime @db.Date
+
+  createdById      String?
+  createdBy        User?     @relation("FullServiceCreatedBy", fields: [createdById], references: [id])
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  completedAt      DateTime?
+  stickerPrintedAt DateTime?
+  reportSentAt     DateTime?
+  reminderSentAt   DateTime?
+
+  @@index([vehicleId, createdAt])
+  @@index([stage, reminderDate])
+  @@map("full_service_records")
 }

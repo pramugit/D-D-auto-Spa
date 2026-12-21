@@ -1,4 +1,4 @@
-import type { AttendanceRecord, LeaveType, Prisma, StaffLeave } from "@prisma/client";
+import type { AttendanceRecord, LeaveType, PayType, Prisma, StaffLeave } from "@prisma/client";
 import { prisma } from "../utils/prisma";
 import { AppError } from "../utils/AppError";
 import { computeEpf, getPayrollSettings, type PayrollSettings } from "./epfService";
@@ -36,6 +36,8 @@ const minutesOf = (hhmm: string) => {
 };
 
 export const isWorkingDay = (d: Date) => d.getDay() !== 0; // Mon–Sat
+/** Mon–Sat — a WEEKLY wage's day rate is weeklyRate / this. */
+export const WORKING_DAYS_PER_WEEK = 6;
 
 export function workingDaysIn(month: string) {
   const { start, end } = monthBounds(month);
@@ -164,25 +166,59 @@ export function summarizeMonth(
 }
 
 /**
- * Salary maths for one month: deduction for unpaid days, overtime at 1.5×,
- * and EPF/ETF on the basic salary earned (employee EPF is deducted).
+ * Salary maths for one month, for either pay type:
+ *  - MONTHLY: `rate` is the monthly salary; unpaid days are deducted at
+ *    salary / working days.
+ *  - WEEKLY: `rate` is the weekly wage for a Mon–Sat week; the day rate
+ *    is rate / 6, the month pays that for every working day, and unpaid
+ *    days are deducted at the same day rate.
+ *  - DAILY: `rate` is the daily wage; pay = (days present + paid leave
+ *    days) x rate, nothing deducted for days not worked.
+ * Both: overtime at 1.5x the hourly equivalent, EPF/ETF on the basic pay
+ * earned (employee EPF is deducted). basePay is the gross basic before
+ * overtime/bonus, which is what a DAILY row stores as baseSalary.
  */
 export function computePay(
-  baseSalary: number,
-  staff: { shiftStart: string; shiftEnd: string; epfMember: boolean },
+  rate: number,
+  staff: { shiftStart: string; shiftEnd: string; epfMember: boolean; payType?: PayType },
   sum: MonthSummary,
   epfSettings: PayrollSettings,
   bonus = 0,
   otherDeductions = 0
 ) {
+  const isDaily = staff.payType === "DAILY";
+  const isWeekly = staff.payType === "WEEKLY";
   const shiftHours = Math.max(1, (minutesOf(staff.shiftEnd) - minutesOf(staff.shiftStart)) / 60);
-  const daily = sum.workingDays ? baseSalary / sum.workingDays : 0;
+  const daily = isDaily ? rate : isWeekly ? rate / WORKING_DAYS_PER_WEEK : sum.workingDays ? rate / sum.workingDays : 0;
   const hourly = daily / shiftHours;
-  const absenceDeduction = round2(Math.min(baseSalary, sum.unpaidDays * daily));
+  const paidDays = isDaily ? sum.daysPresent + sum.paidLeaveDays : null;
+  const basePay = isDaily ? round2((paidDays ?? 0) * rate) : isWeekly ? round2(daily * sum.workingDays) : rate;
+  const absenceDeduction = isDaily ? 0 : round2(Math.min(basePay, sum.unpaidDays * daily));
   const overtimePay = round2(sum.overtimeHours * hourly * OVERTIME_MULTIPLIER);
-  const epf = computeEpf(baseSalary, absenceDeduction, staff.epfMember, epfSettings);
-  const netPay = round2(Math.max(0, baseSalary + overtimePay + bonus - absenceDeduction - otherDeductions - epf.epfEmployee));
-  return { dailyRate: round2(daily), hourlyRate: round2(hourly), absenceDeduction, overtimePay, ...epf, netPay };
+  const epf = computeEpf(basePay, absenceDeduction, staff.epfMember, epfSettings);
+  const netPay = round2(Math.max(0, basePay + overtimePay + bonus - absenceDeduction - otherDeductions - epf.epfEmployee));
+  return {
+    payType: staff.payType ?? "MONTHLY",
+    dailyRate: round2(daily),
+    hourlyRate: round2(hourly),
+    paidDays,
+    basePay,
+    absenceDeduction,
+    overtimePay,
+    ...epf,
+    netPay,
+  };
+}
+
+/** The rate computePay needs for this staff member, or null if none is set. */
+export function payRateOf(u: {
+  payType: PayType;
+  monthlySalary: Prisma.Decimal | null;
+  dailyRate: Prisma.Decimal | null;
+  weeklyRate: Prisma.Decimal | null;
+}) {
+  const r = u.payType === "DAILY" ? u.dailyRate : u.payType === "WEEKLY" ? u.weeklyRate : u.monthlySalary;
+  return r === null ? null : Number(r);
 }
 
 async function monthData(userIds: string[], month: string) {
@@ -202,7 +238,7 @@ export async function summaryFor(user: StaffForSummary & { id: string }, month: 
 }
 
 // ── Staff list / profile ─────────────────────────────────────────────────
-const SENSITIVE: (keyof Prisma.UserSelect)[] = ["monthlySalary", "hourlyRate", "nic", "bankName", "bankAccount", "epfNumber"];
+const SENSITIVE: (keyof Prisma.UserSelect)[] = ["monthlySalary", "dailyRate", "weeklyRate", "payType", "hourlyRate", "nic", "bankName", "bankAccount", "epfNumber"];
 
 export const staffSelect = {
   id: true,
@@ -212,6 +248,9 @@ export const staffSelect = {
   role: true,
   hourlyRate: true,
   monthlySalary: true,
+  payType: true,
+  dailyRate: true,
+  weeklyRate: true,
   createdAt: true,
   active: true,
   employeeCode: true,
@@ -310,10 +349,8 @@ export async function getProfile(id: string, month: string, isAdmin: boolean) {
     }),
   ]);
   const summary = summarizeMonth(user, month, records, monthLeaves);
-  const pay =
-    isAdmin && user.monthlySalary !== null
-      ? computePay(Number(user.monthlySalary), user, summary, await getPayrollSettings())
-      : null;
+  const rate = payRateOf(user);
+  const pay = isAdmin && rate !== null ? computePay(rate, user, summary, await getPayrollSettings()) : null;
   const timed = jobs.filter((j) => j.jobCard.startedAt && j.jobCard.completedAt);
   return {
     user: redact(user, isAdmin),
