@@ -28,9 +28,11 @@ services:
       BUSINESS_NAME: Vehicle Service Station
       BUSINESS_ADDRESS: Live demo by RenderedBy
       BUSINESS_PHONE: ""
-      # The demo opens only with a ticket from the RenderedBy website (after "Continue with Google"
-      # there): tickets are checked at DEMO_ACCESS_VERIFY_URL, and visitors without one are sent to
-      # DEMO_ACCESS_PAGE. Normal sign-in and customer sign-up are turned off in the demo.
+      # The demo is free and open to everyone (role buttons on /demo). Set DEMO_REQUIRE_TICKET=true to
+      # let in only visitors with a ticket from the RenderedBy website (checked at
+      # DEMO_ACCESS_VERIFY_URL; others are sent to DEMO_ACCESS_PAGE). Normal sign-in and customer
+      # sign-up are turned off in the demo either way.
+      DEMO_REQUIRE_TICKET: ${DEMO_REQUIRE_TICKET:-false}
       DEMO_ACCESS_VERIFY_URL: ${DEMO_ACCESS_VERIFY_URL:-https://renderedby.com/api/demo-access/verify}
       DEMO_ACCESS_PAGE: ${DEMO_ACCESS_PAGE:-https://renderedby.com/products/live-demo?product=vehicle-service-station}
       DEMO_RESET_HOUR: ${DEMO_RESET_HOUR:-3}

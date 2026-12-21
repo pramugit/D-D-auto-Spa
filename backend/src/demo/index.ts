@@ -9,9 +9,10 @@
  *  - GET /demo/info (also reachable as /api/v1/demo/info through nginx) lists the demo roles so
  *    the website can show one button per role. It is public and read-only, and gives no
  *    e-mails or passwords;
- *  - the demo can only be entered from the RenderedBy website: POST /demo/session signs in as a
- *    role only with a ticket that the website confirms (visitors get one after "Continue with
- *    Google" there). The normal sign-in pages and customer sign-up are turned off.
+ *  - POST /demo/session { role } signs in as a demo role (the /demo page's role buttons). The demo
+ *    is free and open to everyone by default; with DEMO_REQUIRE_TICKET=true it also needs a ticket
+ *    that the RenderedBy website confirms (DEMO_ACCESS_VERIFY_URL). The normal sign-in pages and
+ *    customer sign-up are turned off, so the demo passwords are never needed or shown.
  * WhatsApp and e-mail stay unconfigured in the demo stack, so messages are only logged, never sent.
  */
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
@@ -26,11 +27,15 @@ const RESET_HOUR = Number(process.env.DEMO_RESET_HOUR ?? 3);
 const TIMEZONE = process.env.DEMO_TIMEZONE ?? "Asia/Colombo";
 const BLOCKED_MESSAGE = "This action is turned off in the live demo.";
 
+/** Off by default: anyone can open the demo. On: only with a ticket from the RenderedBy website. */
+const REQUIRE_TICKET = (process.env.DEMO_REQUIRE_TICKET ?? "").toLowerCase() === "true";
 /** Where visitors get access (the RenderedBy page with "Continue with Google"). */
 const ACCESS_PAGE = process.env.DEMO_ACCESS_PAGE || "https://renderedby.com/products/pos-systems";
 /** RenderedBy endpoint that confirms a ticket: GET <url>?ticket=… → { ok: true, email }. */
 const VERIFY_URL = process.env.DEMO_ACCESS_VERIFY_URL || "https://renderedby.com/api/demo-access/verify";
-const ENTRY_MESSAGE = "The live demo opens from the RenderedBy website.";
+const ENTRY_MESSAGE = (process.env.DEMO_REQUIRE_TICKET ?? "").toLowerCase() === "true"
+  ? "The live demo opens from the RenderedBy website."
+  : "In the live demo, sign in with the role buttons on the /demo page.";
 
 /** Sign-in routes that are closed in the demo: the only way in is POST /demo/session. */
 const ENTRY_BLOCKED: [string, string][] = [
@@ -119,6 +124,7 @@ function demoInfo(_req: Request, res: Response) {
     timezone: TIMEZONE,
     inventoryPin: DEMO_INVENTORY_PIN,
     accessPage: ACCESS_PAGE,
+    open: !REQUIRE_TICKET,
     accounts: DEMO_ACCOUNTS.map(({ role, label, description, portal }) => ({ role, label, description, portal })),
     blocked:
       "Staff accounts, passwords, PINs and website content are locked. " +
@@ -145,7 +151,7 @@ async function demoSession(req: Request, res: Response) {
   const { role, ticket } = (req.body ?? {}) as { role?: unknown; ticket?: unknown };
   const account = DEMO_ACCOUNTS.find((a) => a.role === role);
   if (!account) return res.status(400).json({ error: "Unknown demo role." });
-  if (typeof ticket !== "string" || !(await ticketIsValid(ticket))) {
+  if (REQUIRE_TICKET && (typeof ticket !== "string" || !(await ticketIsValid(ticket)))) {
     return res.status(401).json({ error: `${ENTRY_MESSAGE} Your access link has expired — open the demo there again.`, accessPage: ACCESS_PAGE });
   }
   try {

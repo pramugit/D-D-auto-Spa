@@ -17,6 +17,8 @@ export interface DemoInfo {
   accounts?: DemoAccount[];
   /** RenderedBy page where visitors get access ("Continue with Google"). */
   accessPage?: string;
+  /** true: anyone can open the demo (role buttons); false: only with a ticket from RenderedBy. */
+  open?: boolean;
   blocked?: string;
 }
 
@@ -35,7 +37,7 @@ export type DemoSession =
   | { portal: "staff"; token: string; user: import("./types").StaffUser }
   | { portal: "customer"; token: string; customer: import("./portal").CustomerSummary };
 
-/** Signs in as a demo role with a ticket from the RenderedBy website (the only way into the demo). */
+/** Signs in as a demo role (the ticket from the RenderedBy website is needed only when the server requires one). */
 export async function startDemoSession(role: string, ticket: string): Promise<DemoSession> {
   const { data } = await axios.post<DemoSession>(`${API_URL}/demo/session`, { role, ticket });
   return data;
